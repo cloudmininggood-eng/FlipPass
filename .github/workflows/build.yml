@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/crash-safe-kdbx-save
   workflow_dispatch:
 
 permissions:
