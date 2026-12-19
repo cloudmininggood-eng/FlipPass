@@ -377,6 +377,10 @@ static bool flippass_output_session_begin(FlipPassOutputSession* session) {
         (session->transport == FlipPassOutputActionPluginTransportBluetooth) ?
             FLIPPASS_BLE_STEP_DELAY_MS :
             FLIPPASS_USB_STEP_DELAY_MS;
+    if(session->request != NULL && session->request->autotype_gap_ms >= 10U &&
+       session->request->autotype_gap_ms <= 500U) {
+        session->default_delay_ms = session->request->autotype_gap_ms;
+    }
 
     if(!session->use_alt_numpad && !flippass_output_load_layout_file(session)) {
         return false;
@@ -1327,6 +1331,19 @@ static bool flippass_output_append_placeholder_text(
     return false;
 }
 
+static const uint16_t flippass_output_keypad_vkey_map[10] = {
+    HID_KEYPAD_0,
+    HID_KEYPAD_1,
+    HID_KEYPAD_2,
+    HID_KEYPAD_3,
+    HID_KEYPAD_4,
+    HID_KEYPAD_5,
+    HID_KEYPAD_6,
+    HID_KEYPAD_7,
+    HID_KEYPAD_8,
+    HID_KEYPAD_9,
+};
+
 static bool flippass_output_vk_to_hid(uint32_t vkey, bool force_extended, uint16_t* hid_key) {
     if(hid_key == NULL) {
         return false;
@@ -1444,7 +1461,7 @@ static bool flippass_output_vk_to_hid(uint32_t vkey, bool force_extended, uint16
     }
 
     if(vkey >= 0x60U && vkey <= 0x69U) {
-        *hid_key = (uint16_t)(HID_KEYPAD_0 + vkey - 0x60U);
+        *hid_key = flippass_output_keypad_vkey_map[vkey - 0x60U];
         return true;
     }
 
