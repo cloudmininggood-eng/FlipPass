@@ -126,6 +126,210 @@ static bool flippass_save_host_compute_block_hmac(
 }
 #endif
 
+
+#define FLIPPASS_SAVE_TRANSACTION_MAGIC "FLIPPASS_SAVE_TXN_V1\n"
+#define FLIPPASS_SAVE_COPY_CHUNK_SIZE    512U
+/* storage_common_rename() is remove/copy/remove on /ext, not atomic. */
+static bool flippass_save_files_equal(Storage* storage,const char* left_path,const char* right_path) {
+    File* left=NULL; File* right=NULL; bool lo=false; bool ro=false; bool equal=false;
+    uint8_t lb[FLIPPASS_SAVE_COPY_CHUNK_SIZE], rb[FLIPPASS_SAVE_COPY_CHUNK_SIZE];
+    left=storage_file_alloc(storage); right=storage_file_alloc(storage);
+    if(left==NULL||right==NULL) goto done;
+    if(!storage_file_open(left,left_path,FSAM_READ,FSOM_OPEN_EXISTING)) goto done;
+    lo=true;
+    if(!storage_file_open(right,right_path,FSAM_READ,FSOM_OPEN_EXISTING)) goto done;
+    ro=true;
+    uint64_t remaining=storage_file_size(left);
+    if(remaining!=storage_file_size(right)) goto done;
+    while(remaining>0U) {
+        size_t n=remaining>sizeof(lb)?sizeof(lb):(size_t)remaining;
+        if(storage_file_read(left,lb,n)!=n||storage_file_read(right,rb,n)!=n||memcmp(lb,rb,n)!=0) goto done;
+        remaining-=n;
+    }
+    equal=true;
+done:
+    if(lo&&!storage_file_close(left)) equal=false;
+    if(ro&&!storage_file_close(right)) equal=false;
+    if(left!=NULL) storage_file_free(left);
+    if(right!=NULL) storage_file_free(right);
+    memzero(lb,sizeof(lb)); memzero(rb,sizeof(rb));
+    return equal;
+}
+static bool flippass_save_copy_file_verified(
+    Storage* storage,const char* source_path,const char* destination_path,FuriString* error) {
+    File* src=NULL; File* dst=NULL; bool so=false; bool do_open=false; bool copied=false;
+    uint8_t buffer[FLIPPASS_SAVE_COPY_CHUNK_SIZE]; uint64_t remaining=0U;
+    src=storage_file_alloc(storage); dst=storage_file_alloc(storage);
+    if(src==NULL||dst==NULL) {
+        furi_string_set_str(error,"FlipPass could not allocate a database copy handle.");
+        goto done;
+    }
+    if(!storage_file_open(src,source_path,FSAM_READ,FSOM_OPEN_EXISTING)) {
+        furi_string_set_str(error,"FlipPass could not read the database copy source.");
+        goto done;
+    }
+    so=true; remaining=storage_file_size(src);
+    if(remaining==0U) {
+        furi_string_set_str(error,"FlipPass refused to copy an empty KDBX file.");
+        goto done;
+    }
+    if(!storage_file_open(dst,destination_path,FSAM_WRITE,FSOM_CREATE_ALWAYS)) {
+        furi_string_set_str(error,"FlipPass could not create a database copy.");
+        goto done;
+    }
+    do_open=true;
+    while(remaining>0U) {
+        size_t n=remaining>sizeof(buffer)?sizeof(buffer):(size_t)remaining;
+        if(storage_file_read(src,buffer,n)!=n||storage_file_write(dst,buffer,n)!=n) {
+            furi_string_set_str(error,"FlipPass could not completely copy the KDBX file.");
+            goto done;
+        }
+        remaining-=n;
+    }
+    if(!storage_file_sync(dst)) {
+        furi_string_set_str(error,"FlipPass could not synchronize the copied KDBX file.");
+        goto done;
+    }
+    if(!storage_file_close(dst)) {
+        do_open=false;
+        furi_string_set_str(error,"FlipPass could not close the copied KDBX file.");
+        goto done;
+    }
+    do_open=false;
+    if(!storage_file_close(src)) {
+        so=false;
+        furi_string_set_str(error,"FlipPass could not close the KDBX copy source.");
+        goto done;
+    }
+    so=false;
+    copied=flippass_save_files_equal(storage,source_path,destination_path);
+    if(!copied) furi_string_set_str(error,"FlipPass could not verify the copied KDBX file.");
+done:
+    if(do_open) storage_file_close(dst);
+    if(so) storage_file_close(src);
+    if(dst!=NULL) storage_file_free(dst);
+    if(src!=NULL) storage_file_free(src);
+    memzero(buffer,sizeof(buffer));
+    return copied;
+}
+static bool flippass_save_write_transaction_marker(Storage* storage,const char* path,FuriString* error) {
+    File* file=storage_file_alloc(storage); bool opened=false; bool ok=false;
+    const size_t n=sizeof(FLIPPASS_SAVE_TRANSACTION_MAGIC)-1U;
+    if(file==NULL||!storage_file_open(file,path,FSAM_WRITE,FSOM_CREATE_ALWAYS)) {
+        furi_string_set_str(error,"FlipPass could not create its save recovery marker.");
+        goto done;
+    }
+    opened=true;
+    if(storage_file_write(file,FLIPPASS_SAVE_TRANSACTION_MAGIC,n)!=n) {
+        furi_string_set_str(error,"FlipPass could not write its save recovery marker.");
+        goto done;
+    }
+    if(!storage_file_sync(file)) {
+        furi_string_set_str(error,"FlipPass could not synchronize its save recovery marker.");
+        goto done;
+    }
+    if(!storage_file_close(file)) {
+        opened=false; furi_string_set_str(error,"FlipPass could not close its save recovery marker.");
+        goto done;
+    }
+    opened=false; ok=true;
+done:
+    if(opened) storage_file_close(file);
+    if(file!=NULL) storage_file_free(file);
+    return ok;
+}
+/* Replay a fully synchronized .tmp candidate first; restore .bak on failure. */
+bool flippass_save_recover_database(const char* target_path,FuriString* error) {
+    Storage* storage=NULL; FuriString* tmp=NULL; FuriString* bak=NULL; FuriString* txn=NULL;
+    bool has_tmp=false; bool has_bak=false; bool ok=false; FS_Error st;
+    if(target_path==NULL||target_path[0]=='\0'||error==NULL) {
+        if(error!=NULL) furi_string_set_str(error,"No database path was supplied for recovery.");
+        return false;
+    }
+    storage=furi_record_open(RECORD_STORAGE);
+    tmp=furi_string_alloc_printf("%s.tmp",target_path);
+    bak=furi_string_alloc_printf("%s.bak",target_path);
+    txn=furi_string_alloc_printf("%s.txn",target_path);
+    if(storage==NULL||tmp==NULL||bak==NULL||txn==NULL) {
+        furi_string_set_str(error,"FlipPass could not allocate its save recovery paths.");
+        goto done;
+    }
+    st=storage_common_stat(storage,furi_string_get_cstr(txn),NULL);
+    if(st==FSE_NOT_EXIST) { ok=true; goto done; }
+    if(st!=FSE_OK) {
+        furi_string_set_str(error,"FlipPass could not inspect the save recovery marker.");
+        goto done;
+    }
+    has_tmp=storage_file_exists(storage,furi_string_get_cstr(tmp));
+    has_bak=storage_file_exists(storage,furi_string_get_cstr(bak));
+    if(has_tmp&&flippass_save_copy_file_verified(storage,furi_string_get_cstr(tmp),target_path,error)) {
+        if(!storage_simply_remove(storage,furi_string_get_cstr(txn))) {
+            furi_string_set_str(error,"FlipPass recovered the database but could not clear its recovery marker.");
+            goto done;
+        }
+        furi_string_set_str(error,""); ok=true; goto done;
+    }
+    if(has_bak&&flippass_save_copy_file_verified(storage,furi_string_get_cstr(bak),target_path,error)) {
+        if(!storage_simply_remove(storage,furi_string_get_cstr(txn))) {
+            furi_string_set_str(error,"FlipPass restored the previous database but could not clear its recovery marker.");
+            goto done;
+        }
+        furi_string_set_str(error,""); ok=true; goto done;
+    }
+    furi_string_set_str(error,
+        "FlipPass found an interrupted save but could not verify either its temporary database or its backup. The database was not opened; keep the .tmp, .bak, and .txn files for recovery.");
+done:
+    if(txn!=NULL) furi_string_free(txn);
+    if(bak!=NULL) furi_string_free(bak);
+    if(tmp!=NULL) furi_string_free(tmp);
+    if(storage!=NULL) furi_record_close(RECORD_STORAGE);
+    return ok;
+}
+static bool flippass_save_host_commit_payload(void* context,const char* target_path,FuriString* error) {
+    FlipPassSaveHostContext* host=context; Storage* storage=NULL;
+    FuriString* tmp=NULL; FuriString* bak=NULL; FuriString* txn=NULL;
+    FS_Error target_stat; bool ok=false;
+    if(host==NULL||host->app==NULL||target_path==NULL||target_path[0]=='\0'||error==NULL) {
+        if(error!=NULL) furi_string_set_str(error,"FlipPass received an invalid save commit request.");
+        return false;
+    }
+    if(!flippass_save_recover_database(target_path,error)) return false;
+    storage=furi_record_open(RECORD_STORAGE);
+    tmp=furi_string_alloc_printf("%s.tmp",target_path);
+    bak=furi_string_alloc_printf("%s.bak",target_path);
+    txn=furi_string_alloc_printf("%s.txn",target_path);
+    if(storage==NULL||tmp==NULL||bak==NULL||txn==NULL) {
+        furi_string_set_str(error,"FlipPass could not allocate its save transaction paths.");
+        goto done;
+    }
+    target_stat=storage_common_stat(storage,target_path,NULL);
+    if(target_stat==FSE_OK) {
+        if(!flippass_save_copy_file_verified(storage,target_path,furi_string_get_cstr(bak),error)) goto done;
+    } else if(target_stat==FSE_NOT_EXIST) {
+        if(!storage_simply_remove(storage,furi_string_get_cstr(bak))) {
+            furi_string_set_str(error,"FlipPass could not clear a stale database backup.");
+            goto done;
+        }
+    } else {
+        furi_string_set_str(error,"FlipPass could not inspect the current database before saving.");
+        goto done;
+    }
+    if(!flippass_save_write_transaction_marker(storage,furi_string_get_cstr(txn),error)) goto done;
+    if(!flippass_save_copy_file_verified(storage,furi_string_get_cstr(tmp),target_path,error)) goto done;
+    if(!storage_simply_remove(storage,furi_string_get_cstr(txn))) {
+        furi_string_set_str(error,"FlipPass wrote the database but could not finalize its save transaction.");
+        goto done;
+    }
+    storage_simply_remove(storage,furi_string_get_cstr(tmp));
+    furi_string_set_str(error,""); ok=true;
+done:
+    if(txn!=NULL) furi_string_free(txn);
+    if(bak!=NULL) furi_string_free(bak);
+    if(tmp!=NULL) furi_string_free(tmp);
+    if(storage!=NULL) furi_record_close(RECORD_STORAGE);
+    return ok;
+}
+
 static void flippass_save_extract_database_name(const char* path, char* out, size_t out_size) {
     const char* segment = path;
     const char* end = NULL;
@@ -365,8 +569,14 @@ static void flippass_save_host_payload_close(FlipPassSaveHostPayload* payload, b
         payload->file = NULL;
     }
     if(remove_temp && payload->storage != NULL && payload->temp_path != NULL &&
-       !furi_string_empty(payload->temp_path)) {
-        storage_simply_remove(payload->storage, furi_string_get_cstr(payload->temp_path));
+       !furi_string_empty(payload->temp_path) && payload->target_path != NULL) {
+        FuriString* transaction_path = furi_string_alloc_printf("%s.txn", payload->target_path);
+        if(transaction_path != NULL) {
+            if(!storage_file_exists(payload->storage, furi_string_get_cstr(transaction_path))) {
+                storage_simply_remove(payload->storage, furi_string_get_cstr(payload->temp_path));
+            }
+            furi_string_free(transaction_path);
+        }
     }
     if(payload->temp_path != NULL) {
         furi_string_free(payload->temp_path);
@@ -521,7 +731,6 @@ static bool flippass_save_host_write_payload_plain(
 static bool flippass_save_host_finish_payload(void* context, FuriString* error) {
     FlipPassSaveHostContext* host = context;
     FlipPassSaveHostPayload* payload = host != NULL ? host->payload : NULL;
-    bool ok = false;
 
     if(payload == NULL || !payload->payload_active || payload->temp_path == NULL ||
        payload->file == NULL || host->app == NULL) {
@@ -561,25 +770,17 @@ static bool flippass_save_host_finish_payload(void* context, FuriString* error) 
         return false;
     }
 
-    storage_file_sync(payload->file);
-    storage_file_close(payload->file);
+    const bool sync_ok = storage_file_sync(payload->file);
+    const bool close_ok = storage_file_close(payload->file);
     storage_file_free(payload->file);
     payload->file = NULL;
-
-    storage_simply_remove(payload->storage, payload->target_path);
-    ok = storage_common_rename(
-             payload->storage, furi_string_get_cstr(payload->temp_path), payload->target_path) ==
-         FSE_OK;
-    if(!ok) {
+    if(!sync_ok || !close_ok) {
         if(error != NULL) {
-            furi_string_set_str(error, "FlipPass could not replace the target KDBX file.");
+            furi_string_set_str(error, "FlipPass could not synchronize the completed KDBX payload.");
         }
-        flippass_save_host_payload_close(payload, true);
         return false;
     }
-
-    payload->payload_committed = true;
-    flippass_save_host_payload_close(payload, false);
+    payload->payload_active = false;
     if(FLIPPASS_SAVE_VERBOSE_PROBE) {
         FLIPPASS_PROBE_TERMINAL_LOG_EVENT(
             host->app,
@@ -650,22 +851,18 @@ static bool flippass_save_host_stream_xml(
 static void flippass_save_remove_temp_file(const char* target_path) {
     Storage* storage = NULL;
     FuriString* temp_path = NULL;
-
-    if(target_path == NULL) {
-        return;
-    }
-
+    FuriString* transaction_path = NULL;
+    if(target_path == NULL) return;
     storage = furi_record_open(RECORD_STORAGE);
     temp_path = furi_string_alloc_printf("%s.tmp", target_path);
-    if(storage != NULL && temp_path != NULL) {
+    transaction_path = furi_string_alloc_printf("%s.txn", target_path);
+    if(storage != NULL && temp_path != NULL && transaction_path != NULL &&
+       !storage_file_exists(storage, furi_string_get_cstr(transaction_path))) {
         storage_simply_remove(storage, furi_string_get_cstr(temp_path));
     }
-    if(temp_path != NULL) {
-        furi_string_free(temp_path);
-    }
-    if(storage != NULL) {
-        furi_record_close(RECORD_STORAGE);
-    }
+    if(transaction_path != NULL) furi_string_free(transaction_path);
+    if(temp_path != NULL) furi_string_free(temp_path);
+    if(storage != NULL) furi_record_close(RECORD_STORAGE);
 }
 
 static void flippass_save_unload_runtime_modules(App* app) {
@@ -776,6 +973,11 @@ bool flippass_save_host_execute(
     furi_assert(target_path);
     furi_assert(error);
 
+    if(!flippass_save_recover_database(target_path, error)) {
+        furi_string_free(load_error);
+        return false;
+    }
+
     FLIPPASS_MEMORY_LOG(
         app,
         "save_execute_begin",
@@ -871,6 +1073,7 @@ bool flippass_save_host_execute(
         .write_payload_plain = flippass_save_host_write_payload_plain,
         .finish_payload = flippass_save_host_finish_payload,
 #endif
+        .commit_target = flippass_save_host_commit_payload,
     };
     host_api.context = &host;
     /* Serial host API: XML traversal callbacks + write_xml_chunk to vault scratch. */
