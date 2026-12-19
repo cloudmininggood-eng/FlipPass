@@ -18,6 +18,11 @@ bool flippass_open_execute(App* app, FuriString* error) {
     furi_assert(app);
     furi_assert(error);
 
+    if(app->file_path != NULL && !furi_string_empty(app->file_path) &&
+       !flippass_save_recover_database(furi_string_get_cstr(app->file_path), error)) {
+        return false;
+    }
+
     /* Start from a trimmed heap so open_host takes the lowest large free block. */
     flippass_output_cleanup(app);
     flippass_module_unload_all_runtime(app);
