@@ -4,6 +4,7 @@
 #include "kdbx_hash.h"
 #include "kdbx_protected.h"
 #include <furi.h>
+#include <furi_hal_crypto.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -1381,6 +1382,114 @@ static bool
     return true;
 }
 
+/*
+ * The public Flipper HAL currently exposes AES encryption in CBC mode only.
+ * AES-KDF needs two independent AES-256 block encryptions per round. We can
+ * obtain the same result from one continuous CBC chain:
+ *
+ *   out0 = AES(state0 XOR previous_chain)
+ *   out1 = AES(state1 XOR out0)
+ *
+ * The previous_chain is zero for the first block, then the second output of
+ * the preceding round. The HAL operates on 32-bit words in device order, so
+ * swap each word on both input and output. A software-vs-hardware first-round
+ * check below is mandatory before the accelerated result is trusted.
+ */
+static void kdbx_parser_aes_kdf_hal_word_swap(
+    const uint8_t input[16],
+    uint32_t output_words[4]) {
+    for(size_t word = 0U; word < 4U; word++) {
+        uint32_t value = 0U;
+        memcpy(&value, input + (word * sizeof(value)), sizeof(value));
+        output_words[word] = __builtin_bswap32(value);
+    }
+}
+
+static void kdbx_parser_aes_kdf_hal_word_unswap(
+    const uint32_t input_words[4],
+    uint8_t output[16]) {
+    for(size_t word = 0U; word < 4U; word++) {
+        const uint32_t value = __builtin_bswap32(input_words[word]);
+        memcpy(output + (word * sizeof(value)), &value, sizeof(value));
+    }
+}
+
+static bool kdbx_parser_aes_kdf_hal_encrypt_block(
+    const uint8_t input[16],
+    uint8_t output[16]) {
+    uint32_t input_words[4];
+    uint32_t output_words[4];
+    kdbx_parser_aes_kdf_hal_word_swap(input, input_words);
+
+    const bool ok = furi_hal_crypto_encrypt(
+        (const uint8_t*)input_words, (uint8_t*)output_words, sizeof(input_words));
+    if(ok) {
+        kdbx_parser_aes_kdf_hal_word_unswap(output_words, output);
+    }
+
+    memzero(input_words, sizeof(input_words));
+    memzero(output_words, sizeof(output_words));
+    return ok;
+}
+
+static bool kdbx_parser_aes_kdf_hal_round(
+    uint8_t state[32],
+    bool first_round) {
+    uint8_t input[16];
+    uint8_t next_state[32];
+
+    for(size_t i = 0U; i < sizeof(input); i++) {
+        input[i] = state[i];
+        if(!first_round) {
+            input[i] ^= state[i + 16U];
+        }
+    }
+
+    if(!kdbx_parser_aes_kdf_hal_encrypt_block(input, next_state)) {
+        memzero(input, sizeof(input));
+        memzero(next_state, sizeof(next_state));
+        return false;
+    }
+
+    for(size_t i = 0U; i < sizeof(input); i++) {
+        input[i] = state[i + 16U] ^ next_state[i];
+    }
+
+    if(!kdbx_parser_aes_kdf_hal_encrypt_block(input, next_state + 16U)) {
+        memzero(input, sizeof(input));
+        memzero(next_state, sizeof(next_state));
+        return false;
+    }
+
+    memcpy(state, next_state, sizeof(next_state));
+    memzero(input, sizeof(input));
+    memzero(next_state, sizeof(next_state));
+    return true;
+}
+
+static bool kdbx_parser_aes_kdf_report_progress(
+    const KDBXParser* parser,
+    uint64_t completed_rounds,
+    uint64_t total_rounds,
+    uint64_t progress_step,
+    uint64_t* next_progress,
+    uint64_t* last_reported_round) {
+    if(parser->kdf_progress_callback == NULL ||
+       (completed_rounds < *next_progress && completed_rounds != total_rounds)) {
+        return true;
+    }
+
+    if(completed_rounds > *last_reported_round) {
+        if(!parser->kdf_progress_callback(
+               completed_rounds, total_rounds, parser->kdf_progress_context)) {
+            return false;
+        }
+        *last_reported_round = completed_rounds;
+    }
+    *next_progress += progress_step;
+    return true;
+}
+
 static bool kdbx_parser_derive_transformed_key_aes(
     const KDBXParser* parser,
     const char* password,
@@ -1388,7 +1497,18 @@ static bool kdbx_parser_derive_transformed_key_aes(
     uint8_t transformed_key[32]) {
     uint8_t password_hash[32];
     uint8_t composite_key[32];
+    uint8_t software_seed[32];
+    uint8_t software_check[32];
+    uint32_t hal_key_words[8];
+    uint32_t hal_iv_words[4] = {0U, 0U, 0U, 0U};
     aes_encrypt_ctx* aes_ctx = NULL;
+    bool ok = false;
+    bool hash_failed = false;
+    bool cipher_failed = false;
+    bool cancelled = false;
+    bool hardware_loaded = false;
+    bool hardware_active = false;
+    bool hardware_complete = false;
 
     furi_assert(parser);
     furi_assert(password);
@@ -1403,21 +1523,19 @@ static bool kdbx_parser_derive_transformed_key_aes(
         kdbx_parser_set_error((KDBXParser*)parser, "Hash provider is unavailable.");
         return false;
     }
+    memcpy(software_seed, composite_key, sizeof(software_seed));
 
     aes_ctx = malloc(sizeof(*aes_ctx));
     if(aes_ctx == NULL) {
         memzero(password_hash, sizeof(password_hash));
         memzero(composite_key, sizeof(composite_key));
+        memzero(software_seed, sizeof(software_seed));
         kdbx_parser_set_error((KDBXParser*)parser, "Not enough RAM is available for AES-KDF.");
         return false;
     }
 
-    aes_encrypt_key256(params->salt, aes_ctx);
-
-    bool ok = false;
-    bool hash_failed = false;
-    if(parser->kdf_progress_callback != NULL &&
-       !parser->kdf_progress_callback(0U, params->rounds, parser->kdf_progress_context)) {
+    if(aes_encrypt_key256(params->salt, aes_ctx) != EXIT_SUCCESS) {
+        cipher_failed = true;
         goto cleanup;
     }
 
@@ -1425,19 +1543,126 @@ static bool kdbx_parser_derive_transformed_key_aes(
     if(progress_step == 0U) {
         progress_step = 1U;
     }
-
     if(progress_step > 1024U) progress_step = 1024U;
     uint64_t next_progress = progress_step;
-    for(uint64_t i = 0; i < params->rounds; ++i) {
-        aes_encrypt(composite_key, composite_key, aes_ctx);
-        aes_encrypt(composite_key + 16, composite_key + 16, aes_ctx);
-        if(parser->kdf_progress_callback != NULL &&
-           ((i + 1U) >= next_progress || (i + 1U) == params->rounds)) {
-            if(!parser->kdf_progress_callback(
-                   i + 1U, params->rounds, parser->kdf_progress_context)) {
+    uint64_t last_reported_round = 0U;
+
+    if(parser->kdf_progress_callback != NULL &&
+       !parser->kdf_progress_callback(0U, params->rounds, parser->kdf_progress_context)) {
+        cancelled = true;
+        goto cleanup;
+    }
+
+    /*
+     * Prepare the raw AES key in the byte order expected by the public HAL.
+     * furi_hal_crypto_load_key() holds the AES peripheral lock until unload.
+     */
+    for(size_t word = 0U; word < COUNT_OF(hal_key_words); word++) {
+        uint32_t value = 0U;
+        memcpy(&value, params->salt + (word * sizeof(value)), sizeof(value));
+        hal_key_words[word] = __builtin_bswap32(value);
+    }
+
+    hardware_loaded = furi_hal_crypto_load_key(
+        (const uint8_t*)hal_key_words, (const uint8_t*)hal_iv_words);
+    memzero(hal_key_words, sizeof(hal_key_words));
+    memzero(hal_iv_words, sizeof(hal_iv_words));
+
+    if(hardware_loaded) {
+        /*
+         * Mandatory one-round parity check: validates HAL byte order, CBC
+         * chaining across separate calls, and the CBC-to-ECB compensation.
+         */
+        memcpy(software_check, software_seed, sizeof(software_check));
+        if(aes_encrypt(software_check, software_check, aes_ctx) != EXIT_SUCCESS ||
+           aes_encrypt(software_check + 16U, software_check + 16U, aes_ctx) != EXIT_SUCCESS) {
+            cipher_failed = true;
+            goto cleanup;
+        }
+
+        uint8_t hardware_check[32];
+        memcpy(hardware_check, software_seed, sizeof(hardware_check));
+        hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, true) &&
+                          memcmp(hardware_check, software_check, sizeof(hardware_check)) == 0;
+        memzero(hardware_check, sizeof(hardware_check));
+        memzero(software_check, sizeof(software_check));
+
+        if(hardware_active) {
+            memcpy(composite_key, software_seed, sizeof(composite_key));
+            /* Recompute the validated first round into the live state. */
+            if(!kdbx_parser_aes_kdf_hal_round(composite_key, true)) {
+                hardware_active = false;
+            }
+        }
+    }
+
+    if(hardware_loaded && !hardware_active) {
+        furi_hal_crypto_unload_key();
+        hardware_loaded = false;
+    }
+
+    if(hardware_active) {
+        hardware_complete = true;
+        if(!kdbx_parser_aes_kdf_report_progress(
+               parser,
+               1U,
+               params->rounds,
+               progress_step,
+               &next_progress,
+               &last_reported_round)) {
+            cancelled = true;
+            goto cleanup;
+        }
+
+        for(uint64_t i = 1U; i < params->rounds; i++) {
+            if(!kdbx_parser_aes_kdf_hal_round(composite_key, false)) {
+                hardware_complete = false;
+                break;
+            }
+
+            if(!kdbx_parser_aes_kdf_report_progress(
+                   parser,
+                   i + 1U,
+                   params->rounds,
+                   progress_step,
+                   &next_progress,
+                   &last_reported_round)) {
+                cancelled = true;
                 goto cleanup;
             }
-            next_progress += progress_step;
+        }
+    }
+
+    if(hardware_loaded) {
+        furi_hal_crypto_unload_key();
+        hardware_loaded = false;
+    }
+
+    /*
+     * If the accelerator is unavailable or any HAL operation fails, restart
+     * from the original composite key using the unchanged software AES path.
+     */
+    if(!hardware_complete) {
+        hardware_active = false;
+        memcpy(composite_key, software_seed, sizeof(composite_key));
+
+        for(uint64_t i = 0U; i < params->rounds; i++) {
+            if(aes_encrypt(composite_key, composite_key, aes_ctx) != EXIT_SUCCESS ||
+               aes_encrypt(composite_key + 16U, composite_key + 16U, aes_ctx) != EXIT_SUCCESS) {
+                cipher_failed = true;
+                goto cleanup;
+            }
+
+            if(!kdbx_parser_aes_kdf_report_progress(
+                   parser,
+                   i + 1U,
+                   params->rounds,
+                   progress_step,
+                   &next_progress,
+                   &last_reported_round)) {
+                cancelled = true;
+                goto cleanup;
+            }
         }
     }
 
@@ -1446,17 +1671,35 @@ static bool kdbx_parser_derive_transformed_key_aes(
         goto cleanup;
     }
     ok = true;
+
 cleanup:
+    if(hardware_loaded) {
+        furi_hal_crypto_unload_key();
+        hardware_loaded = false;
+    }
     memzero(password_hash, sizeof(password_hash));
     memzero(composite_key, sizeof(composite_key));
-    memzero(aes_ctx, sizeof(*aes_ctx));
-    free(aes_ctx);
+    memzero(software_seed, sizeof(software_seed));
+    memzero(software_check, sizeof(software_check));
+    memzero(hal_key_words, sizeof(hal_key_words));
+    memzero(hal_iv_words, sizeof(hal_iv_words));
+    if(aes_ctx != NULL) {
+        memzero(aes_ctx, sizeof(*aes_ctx));
+        free(aes_ctx);
+    }
     if(!ok) {
         memzero(transformed_key, 32U);
-        kdbx_parser_set_error(
-            (KDBXParser*)parser,
-            hash_failed ? "Hash provider is unavailable." : "Unlock canceled.");
+        if(hash_failed) {
+            kdbx_parser_set_error((KDBXParser*)parser, "Hash provider is unavailable.");
+        } else if(cipher_failed) {
+            kdbx_parser_set_error((KDBXParser*)parser, "AES key transformation failed.");
+        } else if(cancelled) {
+            kdbx_parser_set_error((KDBXParser*)parser, "Unlock canceled.");
+        } else {
+            kdbx_parser_set_error((KDBXParser*)parser, "Unlock canceled.");
+        }
     }
+
     return ok;
 }
 
