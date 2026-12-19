@@ -626,6 +626,11 @@ static bool flippass_db_prepare_editable_session(App* app, FuriString* error) {
 
     flippass_db_trim_for_model_mutation(app);
 
+    /* New database creation and model edits may use the encrypted /ext vault
+     * as an overflow store. Keep ordinary work RAM-backed until pressure or
+     * an allocation/write retry actually requires promotion. */
+    app->allow_ext_vault_promotion = true;
+
     /* Safety-net promotion: if the call site did not already promote (e.g. the
      * mutation was triggered outside the normal editor commit path), try here.
      * With the CRUD plugin already in memory the window is smaller, but vault
