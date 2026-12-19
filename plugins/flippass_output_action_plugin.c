@@ -1,5 +1,6 @@
 #include "flippass_output_action_plugin.h"
 #include "flippass_cmd.h"
+#include "flippass_output_keypad_map.h"
 
 #include "../hid_keys.h"
 #include "../kdbx/memzero.h"
@@ -1331,19 +1332,6 @@ static bool flippass_output_append_placeholder_text(
     return false;
 }
 
-static const uint16_t flippass_output_keypad_vkey_map[10] = {
-    HID_KEYPAD_0,
-    HID_KEYPAD_1,
-    HID_KEYPAD_2,
-    HID_KEYPAD_3,
-    HID_KEYPAD_4,
-    HID_KEYPAD_5,
-    HID_KEYPAD_6,
-    HID_KEYPAD_7,
-    HID_KEYPAD_8,
-    HID_KEYPAD_9,
-};
-
 static bool flippass_output_vk_to_hid(uint32_t vkey, bool force_extended, uint16_t* hid_key) {
     if(hid_key == NULL) {
         return false;
@@ -1460,8 +1448,7 @@ static bool flippass_output_vk_to_hid(uint32_t vkey, bool force_extended, uint16
         return true;
     }
 
-    if(vkey >= 0x60U && vkey <= 0x69U) {
-        *hid_key = flippass_output_keypad_vkey_map[vkey - 0x60U];
+    if(flippass_output_keypad_vkey_to_hid(vkey, hid_key)) {
         return true;
     }
 
