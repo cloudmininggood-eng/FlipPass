@@ -6,7 +6,7 @@ FlipPass can keep large field values in an encrypted session vault rather than r
 
 ## Creating and editing databases
 
-New-database creation and database mutations (adding or editing groups, entries, and custom fields) are allowed to promote the field-data vault to /ext. The vault remains RAM-backed during normal operation; FlipPass promotes it when the proactive memory-pressure check fires or when a vault write / model allocation needs a retry.
+New-database creation and database mutations (adding or editing groups, entries, and custom fields) are allowed to promote the field-data vault to /ext. The vault remains RAM-backed during normal operation; FlipPass promotes it when the proactive memory-pressure check fires or when a vault write / model allocation needs a retry. If the initial RAM vault allocation fails during new-database creation or an edit, FlipPass can start the session vault directly on /ext instead.
 
 The serialized XML used by the save pipeline is also staged in its own encrypted SD-card scratch vault:
 
