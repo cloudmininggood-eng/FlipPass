@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 #define FLIPPASS_OUTPUT_ACTION_PLUGIN_APP_ID      "flippass_output_action"
-#define FLIPPASS_OUTPUT_ACTION_PLUGIN_API_VERSION 2u
+#define FLIPPASS_OUTPUT_ACTION_PLUGIN_API_VERSION 3u
 #define FLIPPASS_OUTPUT_ACTION_HOST_API_VERSION   2u
 
 typedef enum {
@@ -59,6 +59,7 @@ typedef struct {
     const char* db_name;
     const char* db_basename;
     const char* db_ext;
+    uint16_t autotype_gap_ms;
     size_t primary_ref_plain_len;
     size_t username_ref_plain_len;
     size_t password_ref_plain_len;
