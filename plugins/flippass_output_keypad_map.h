@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 /* Windows virtual-key keypad order is 0..9, while USB HID usage order is
  * keypad 1..9 followed by keypad 0. Keep this conversion explicit. */
