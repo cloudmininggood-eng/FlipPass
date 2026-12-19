@@ -1,0 +1,53 @@
+# Hardware-accelerated AES-KDF
+
+FlipPass uses the STM32WB55 AES peripheral through Flipper's public
+`furi_hal_crypto_load_key()`, `furi_hal_crypto_encrypt()`, and
+`furi_hal_crypto_unload_key()` APIs when opening a database that uses the
+KeePass AES-KDF.
+
+## Why CBC can implement the AES-KDF block operations
+
+KeePass AES-KDF encrypts two independent 16-byte halves of its 32-byte state
+with AES-256 under the 32-byte KDF salt on every round. Flipper's public HAL
+currently exposes raw-key encryption as CBC, not ECB.
+
+For a CBC chain whose IV is initially zero, its first two outputs are:
+
+- `C0 = AES(state0)`
+- `C1 = AES(state1 XOR C0)`
+
+The inputs can be compensated so the outputs match two independent ECB
+operations. For the first KDF round, FlipPass submits `state0`, then
+`state1 XOR C0`. For each later round, the CBC chain holds the previous
+round's second state block, so it submits `state0 XOR previous_state1`, then
+`state1 XOR C0`. The two resulting blocks are the exact AES-KDF next state.
+
+The implementation performs one 16-byte HAL encryption call per half-state
+block. The HAL lock is acquired once for the KDF and released on every exit
+path. Input and key words are converted to the byte order expected by the HAL.
+
+## Runtime safety gate and fallback
+
+Before the hardware result is accepted, FlipPass computes the first KDF round
+with its existing software AES-256 implementation and compares it with the
+CBC-compensated hardware result. This checks the HAL byte order and CBC chaining
+behavior on the actual firmware / device.
+
+If key loading, block encryption, or the parity check fails, FlipPass restarts
+from the original composite key and performs the complete KDF with the existing
+software implementation. Cancellation and error exits unload the AES engine
+and clear temporary key material.
+
+A host regression test also compares the CBC-compensated recurrence with
+independent software AES block encryption across several round counts,
+including 200,000 rounds. Firmware CI verifies the app builds and imports the
+public HAL symbols.
+
+## Performance measurement
+
+The AES peripheral's published block latency is only a theoretical lower
+bound. Furi HAL calls, input conversion, polling, and the surrounding database
+open pipeline add overhead. No claim about end-to-end unlock time should be
+made until the new FAP is timed on a physical Flipper Zero. Compare repeated
+opens of the same database and KDF round count, using the same firmware and
+battery conditions; record both the KDF duration and total open duration.
