@@ -19,7 +19,7 @@ bool flippass_open_execute(App* app, FuriString* error) {
     furi_assert(error);
 
     if(app->file_path != NULL && !furi_string_empty(app->file_path) &&
-       !flippass_save_recover_database(furi_string_get_cstr(app->file_path), error)) {
+       !flippass_save_recover_database(app, furi_string_get_cstr(app->file_path), error)) {
         return false;
     }
 
