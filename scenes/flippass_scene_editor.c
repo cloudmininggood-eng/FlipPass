@@ -8,7 +8,6 @@
 #include "../plugins/flippass_file_plugin.h"
 #include "../plugins/flippass_keyboard_layout_plugin.h"
 #include "flippass_scene.h"
-#include "flippass_scene_autotype_builder.h"
 #include "flippass_scene_other_fields.h"
 #include "flippass_scene_password_generator.h"
 #include "flippass_scene_status.h"
