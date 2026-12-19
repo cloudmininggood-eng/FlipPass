@@ -569,35 +569,35 @@ static bool flippass_save_prepare_payload_cipher(
 }
 #endif
 
-#if FLIPPASS_SAVE_WRITER_HOST_PAYLOAD
 static bool flippass_save_commit_target(
     FlipPassSavePluginContext* ctx,
     FuriString* error) {
-    UNUSED(ctx);
-    UNUSED(error);
-    return true;
-}
-#else
-static bool flippass_save_commit_target(
-    FlipPassSavePluginContext* ctx,
-    FuriString* error) {
-    storage_file_sync(ctx->file);
-    storage_file_close(ctx->file);
-    storage_file_free(ctx->file);
-    ctx->file = NULL;
-
-    storage_simply_remove(ctx->storage, ctx->request->file_path);
-    if(storage_common_rename(
-           ctx->storage,
-           furi_string_get_cstr(ctx->temp_path),
-           ctx->request->file_path) != FSE_OK) {
-        flippass_save_set_error(ctx, error, "FlipPass could not replace the target KDBX file.");
-        storage_simply_remove(ctx->storage, furi_string_get_cstr(ctx->temp_path));
+#if !FLIPPASS_SAVE_WRITER_HOST_PAYLOAD
+    const bool sync_ok = ctx->file != NULL && storage_file_sync(ctx->file);
+    const bool close_ok = ctx->file != NULL && storage_file_close(ctx->file);
+    if(ctx->file != NULL) {
+        storage_file_free(ctx->file);
+        ctx->file = NULL;
+    }
+    if(!sync_ok || !close_ok) {
+        flippass_save_set_error(ctx,error,"FlipPass could not synchronize the completed KDBX payload.");
+        return false;
+    }
+#endif
+    if(ctx->host_api == NULL || ctx->host_api->commit_target == NULL) {
+        flippass_save_set_error(ctx,error,"FlipPass save writer is missing transaction commit support.");
+        return false;
+    }
+    if(!ctx->host_api->commit_target(ctx->host_api->context,ctx->request->file_path,error)) {
+        if(furi_string_empty(error)) {
+            flippass_save_set_error(ctx,error,"FlipPass could not commit the KDBX database.");
+        } else {
+            furi_string_set_str(ctx->error_detail,furi_string_get_cstr(error));
+        }
         return false;
     }
     return true;
 }
-#endif
 
 static bool flippass_save_run_internal(
     FlipPassSavePluginContext* ctx,
@@ -666,8 +666,16 @@ cleanup:
             storage_file_free(ctx->file);
             ctx->file = NULL;
         }
-        if(ctx->temp_path != NULL && !furi_string_empty(ctx->temp_path)) {
-            storage_simply_remove(ctx->storage, furi_string_get_cstr(ctx->temp_path));
+        if(ctx->temp_path != NULL && !furi_string_empty(ctx->temp_path) &&
+           ctx->request != NULL && ctx->request->file_path != NULL) {
+            FuriString* transaction_path =
+                furi_string_alloc_printf("%s.txn",ctx->request->file_path);
+            if(transaction_path != NULL) {
+                if(!storage_file_exists(ctx->storage,furi_string_get_cstr(transaction_path))) {
+                    storage_simply_remove(ctx->storage,furi_string_get_cstr(ctx->temp_path));
+                }
+                furi_string_free(transaction_path);
+            }
         }
     }
     memzero(ctx->hmac_base, sizeof(ctx->hmac_base));
@@ -743,7 +751,7 @@ static bool flippass_save_plugin_run(
        host_api->begin_payload == NULL || host_api->write_payload_plain == NULL ||
        host_api->finish_payload == NULL ||
 #endif
-       !cipher_supported || !compression_supported) {
+       host_api->commit_target == NULL || !cipher_supported || !compression_supported) {
         if(error != NULL) {
             furi_string_set_str(error, "FlipPass received an invalid save-plugin request.");
         }
