@@ -232,8 +232,14 @@ static bool flippass_file_delete_path(const char* path, FuriString* error) {
     }
 
     /* The host must recover first; never discard a pending transaction's inputs. */
-    if(storage_file_exists(storage, furi_string_get_cstr(transaction_path))) {
+    const FS_Error transaction_status =
+        storage_common_stat(storage, furi_string_get_cstr(transaction_path), NULL);
+    if(transaction_status == FSE_OK) {
         furi_string_set_str(error, "Resolve the pending database save before deleting this file.");
+        goto cleanup;
+    }
+    if(transaction_status != FSE_NOT_EXIST) {
+        furi_string_set_str(error, "FlipPass could not inspect the database save marker.");
         goto cleanup;
     }
 
