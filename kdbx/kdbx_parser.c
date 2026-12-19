@@ -1570,23 +1570,33 @@ static bool kdbx_parser_derive_transformed_key_aes(
 
     if(hardware_loaded) {
         /*
-         * Mandatory one-round parity check: validates HAL byte order, CBC
-         * chaining across separate calls, and the CBC-to-ECB compensation.
+         * Mandatory parity check over the first one or two complete KDF rounds.
+         * This validates HAL byte order, CBC chaining between separate HAL
+         * calls, and CBC-to-ECB compensation both within and between rounds.
          */
+        const uint64_t parity_rounds = (params->rounds > 1U) ? 2U : 1U;
+        uint64_t verified_rounds = 0U;
         memcpy(software_check, software_seed, sizeof(software_check));
-        if(aes_encrypt(software_check, software_check, aes_ctx) != EXIT_SUCCESS ||
-           aes_encrypt(software_check + 16U, software_check + 16U, aes_ctx) != EXIT_SUCCESS) {
-            cipher_failed = true;
-            goto cleanup;
+        for(uint64_t round = 0U; round < parity_rounds; round++) {
+            if(aes_encrypt(software_check, software_check, aes_ctx) != EXIT_SUCCESS ||
+               aes_encrypt(software_check + 16U, software_check + 16U, aes_ctx) != EXIT_SUCCESS) {
+                cipher_failed = true;
+                goto cleanup;
+            }
         }
 
         uint8_t hardware_check[32];
         memcpy(hardware_check, software_seed, sizeof(hardware_check));
-        hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, true) &&
+        hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, true);
+        if(hardware_active && parity_rounds > 1U) {
+            hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, false);
+        }
+        hardware_active = hardware_active &&
                           memcmp(hardware_check, software_check, sizeof(hardware_check)) == 0;
         if(hardware_active) {
-            /* The successful parity-check round is also round one of the KDF. */
+            /* The checked hardware rounds are also rounds of the live KDF. */
             memcpy(composite_key, hardware_check, sizeof(composite_key));
+            verified_rounds = parity_rounds;
         }
         memzero(hardware_check, sizeof(hardware_check));
         memzero(software_check, sizeof(software_check));
@@ -1601,7 +1611,7 @@ static bool kdbx_parser_derive_transformed_key_aes(
         hardware_complete = true;
         if(!kdbx_parser_aes_kdf_report_progress(
                parser,
-               1U,
+               verified_rounds,
                params->rounds,
                progress_step,
                &next_progress,
@@ -1610,7 +1620,7 @@ static bool kdbx_parser_derive_transformed_key_aes(
             goto cleanup;
         }
 
-        for(uint64_t i = 1U; i < params->rounds; i++) {
+        for(uint64_t i = verified_rounds; i < params->rounds; i++) {
             if(!kdbx_parser_aes_kdf_hal_round(composite_key, false)) {
                 hardware_complete = false;
                 break;
