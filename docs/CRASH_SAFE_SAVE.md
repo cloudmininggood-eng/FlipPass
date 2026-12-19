@@ -34,6 +34,12 @@ Do not delete a matching `.tmp`, `.bak`, or `.txn` file while recovery is
 pending. The file browser filters these sidecars out of the normal database
 list.
 
+Recovery and cleanup inspect transaction-marker state with the filesystem's
+explicit status result. Only a confirmed `FSE_NOT_EXIST` permits removal of an
+uncommitted `.tmp`; an SD-card or filesystem error preserves it. Copy and
+comparison helpers also close every file handle after an attempted open,
+including when the open itself fails.
+
 ## File management
 
 Rename and delete both run recovery before operating on the selected database.
@@ -54,6 +60,7 @@ relying on it for the only copy of a real vault:
 - Restart and confirm recovery completes from `.tmp`, or restores `.bak`
   when the candidate is unavailable.
 - Repeat with a new database that has no previous destination.
+- Exercise rename and delete with a pending transaction; recovery must run before either operation, and deletion must remove the reserved save sidecars.
 - Check both the standard writer and the optional
   `FLIPPASS_BUILD_SAVE_WRITER_HOST_PAYLOAD=1` build.
 
