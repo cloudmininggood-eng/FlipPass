@@ -1,0 +1,52 @@
+name: FlipPass firmware build
+
+on:
+  push:
+    branches:
+      - fix/crash-safe-kdbx-save
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-f7:
+    name: Build Flipper Zero F7 firmware apps
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uFBT
+        run: python -m pip install --upgrade ufbt
+
+      - name: Install the Flipper Zero SDK
+        run: ufbt update
+
+      - name: Initial firmware build
+        run: ufbt build
+
+      - name: Verify generated plugin host API exports
+        run: |
+          python extras/tools/flippass_app_api.py write
+          git diff --exit-code -- flippass_app_api_symbols.h
+
+      - name: Rebuild and validate plugin imports
+        run: |
+          ufbt build
+          python extras/tools/flippass_app_api.py check
+
+      - name: Upload FAP build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flippass-f7-faps
+          path: ~/.ufbt/build/*.fap
+          if-no-files-found: error
