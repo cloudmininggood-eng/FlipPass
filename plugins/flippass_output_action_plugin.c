@@ -1,12 +1,12 @@
 #include "flippass_output_action_plugin.h"
 #include "flippass_cmd.h"
-#include "flippass_output_keypad_map.h"
 
 #include "../hid_keys.h"
 #include "../kdbx/memzero.h"
 #include <core/kernel.h>
 
 #include <furi_hal.h>
+#include "flippass_output_keypad_map.h"
 #include <storage/storage.h>
 #include <toolbox/path.h>
 #include <stdio.h>
