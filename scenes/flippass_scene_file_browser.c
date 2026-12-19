@@ -143,8 +143,10 @@ bool flippass_file_browser_check_database(App* app, const char* path) {
     app->save_uncompressed_requested = false;
     uint32_t compression = KDBX_COMPRESSION_NONE;
     FuriString* error = furi_string_alloc();
-    const FlipPassFilePluginV1* plugin = flippass_file_browser_plugin_load(app, error);
-    const bool ok = plugin != NULL && plugin->check_database(path, &compression, error);
+    bool ok = flippass_save_recover_database(path, error);
+    const FlipPassFilePluginV1* plugin =
+        ok ? flippass_file_browser_plugin_load(app, error) : NULL;
+    ok = ok && plugin != NULL && plugin->check_database(path, &compression, error);
     app->open_header_gzip = ok && plugin != NULL && compression == KDBX_COMPRESSION_GZIP;
 
     flippass_module_unload(app, FlipPassModuleSlotFileOps);
