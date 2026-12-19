@@ -25,7 +25,7 @@ static const char flippass_password_gen_symbols[] = "!@#$%^&*()-_=+[]{};:,.?/";
 static const char flippass_password_gen_hex[] = "0123456789ABCDEF";
 static const char flippass_password_gen_octal[] = "01234567";
 static const char flippass_password_gen_binary[] = "01";
-static const char flippass_password_gen_safe_lower[] = "abcdefghijkmnopqrstuvwxyz";
+static const char flippass_password_gen_safe_lower[] = "abcdefghijkmnpqrstuvwxyz";
 static const char flippass_password_gen_safe_upper[] = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 static const char flippass_password_gen_safe_digits[] = "23456789";
 
