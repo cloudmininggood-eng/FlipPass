@@ -28,10 +28,11 @@ path. Input and key words are converted to the byte order expected by the HAL.
 
 ## Runtime safety gate and fallback
 
-Before the hardware result is accepted, FlipPass computes the first KDF round
-with its existing software AES-256 implementation and compares it with the
-CBC-compensated hardware result. This checks the HAL byte order and CBC chaining
-behavior on the actual firmware / device.
+Before the hardware result is accepted, FlipPass computes the first one or two
+KDF rounds with its existing software AES-256 implementation and compares them
+with the CBC-compensated hardware result. This checks the HAL byte order and CBC
+chaining behavior both within a round and across a round boundary on the actual
+firmware / device.
 
 If key loading, block encryption, or the parity check fails, FlipPass restarts
 from the original composite key and performs the complete KDF with the existing
