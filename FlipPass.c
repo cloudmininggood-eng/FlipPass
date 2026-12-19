@@ -2602,7 +2602,7 @@ static void flippass_load_settings(App* app) {
            !furi_string_empty(autotype_gap)) {
             char* parse_end = NULL;
             const unsigned long parsed = strtoul(furi_string_get_cstr(autotype_gap), &parse_end, 10);
-            if(parse_end != NULL && *parse_end == '\\0' && parsed >= 10U && parsed <= 500U) {
+            if(parse_end != NULL && *parse_end == '\0' && parsed >= 10U && parsed <= 500U) {
                 app->autotype_gap_ms = (uint16_t)parsed;
             }
         }
