@@ -16,6 +16,20 @@ existing `.kdbx` until the candidate has been fully written and synchronized.
 5. Remove `.txn` only after the destination has been verified. Keep `.bak`
    as the previous known-good database.
 
+The `.bak` is a **complete KDBX file copy**, not a header-only snapshot. It
+contains the header and the encrypted database payload from the same saved
+version. This pairing matters: KDBX header fields provide information needed to
+interpret and decrypt the payload (including cipher and key-derivation
+parameters), and KDBX 4 also authenticates the header and encrypted block
+stream. A header-only backup cannot restore a missing or damaged payload, and
+combining a header from one save with the payload from another is not a safe
+recovery strategy.
+
+Only one previous version is retained as `.bak`. On the next save, the backup
+is refreshed from the then-current destination before that destination is
+replaced. Copy the database elsewhere as well if you need longer-term backup
+history.
+
 The normal and experimental host-payload writers use the same host commit
 callback. The save path intentionally avoids `storage_common_rename()` for the
 database replacement because the Flipper storage implementation performs a
@@ -35,8 +49,8 @@ pending. The file browser filters these sidecars out of the normal database
 list.
 
 Recovery and cleanup inspect transaction-marker state with the filesystem's
-explicit status result. Only a confirmed `FSE_NOT_EXIST` permits removal of an
-uncommitted `.tmp`; an SD-card or filesystem error preserves it. Copy and
+explicit status result. Only a confirmed `FSE_NOT_EXIST` permits removal of
+an uncommitted `.tmp`; an SD-card or filesystem error preserves it. Copy and
 comparison helpers also close every file handle after an attempted open,
 including when the open itself fails.
 
