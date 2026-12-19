@@ -2073,10 +2073,14 @@ static bool flippass_editor_execute_rename_file_commit(App* app) {
     bool ok = false;
 
     flippass_editor_config_layout_unload_plugin(app);
-    const FlipPassFilePluginV1* plugin = flippass_editor_file_plugin_load(app, error);
-    if(plugin != NULL) {
-        ok = plugin->rename_database(
-            furi_string_get_cstr(app->pending_path), app->editor_file_name, target_path, error);
+
+    /* A rename must not move a partially replaced database away from its sidecars. */
+    if(flippass_save_recover_database(furi_string_get_cstr(app->pending_path), error)) {
+        const FlipPassFilePluginV1* plugin = flippass_editor_file_plugin_load(app, error);
+        if(plugin != NULL) {
+            ok = plugin->rename_database(
+                furi_string_get_cstr(app->pending_path), app->editor_file_name, target_path, error);
+        }
     }
 
     if(ok) {
