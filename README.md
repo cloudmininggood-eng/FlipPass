@@ -38,7 +38,7 @@ FlipPass is the Flipper Zero implementation of the KeePass password manager; it 
 - The application can write via USB HID or via Bluetooth HID profile (preferably paired with the BadUSB app beforehand).
 - To reduce typing errors, FlipPass can send characters using the Windows Alt+Num Keypad input method. (The default method is either this one or the last keyboard layout used in BadUSB.)
 - For Windows 11 USB setup, AutoType tokens/timing controls, and keyboard-layout troubleshooting, see [docs/USB_AUTOTYPE.md](docs/USB_AUTOTYPE.md).
-- The password generator includes Full Safe and Alnum Safe presets that avoid common lookalike characters.
+- The password generator includes Full Safe and Alnum Safe presets that omit lookalikes such as O/o, 0, I/l, and 1.
 - Due to RAM requirements and limitations, the application may not function during decompression or saving if the qFlipper application is connected simultaneously.
 - Depending on the number and size of database entries, you may need to use an encrypted binary file in flash memory to store the entry model. This will be explicitly requested.
 - In File Explorer > Menu > Config: You can configure auto-lock and closes times, as well as attempts to unlock before deleting the active session and pre-authorized use of the encrypted flash session (/ext)
