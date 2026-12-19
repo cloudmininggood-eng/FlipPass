@@ -38,7 +38,6 @@ typedef struct {
     uint32_t payload_plain_total;
     uint32_t payload_plain_next_log;
     bool payload_active;
-    bool payload_committed;
 } FlipPassSaveHostPayload;
 #endif
 
@@ -657,7 +656,6 @@ static bool flippass_save_host_begin_payload(
     payload->payload_plain_total = 0U;
     payload->payload_plain_next_log = 4096U;
     payload->payload_active = true;
-    payload->payload_committed = false;
     if(FLIPPASS_SAVE_VERBOSE_PROBE && host != NULL && host->app != NULL) {
         FLIPPASS_PROBE_TERMINAL_LOG_EVENT(
             host->app,
