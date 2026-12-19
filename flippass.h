@@ -849,7 +849,7 @@ void flippass_module_pin(App* app, FlipPassModuleSlot slot);
 void flippass_module_unpin(App* app, FlipPassModuleSlot slot);
 void flippass_module_set_sticky(App* app, FlipPassModuleSlot slot, bool sticky);
 bool flippass_open_execute(App* app, FuriString* error);
-bool flippass_save_recover_database(const char* target_path, FuriString* error);
+bool flippass_save_recover_database(App* app, const char* target_path, FuriString* error);
 bool flippass_save_execute(
     App* app,
     const char* target_path,
