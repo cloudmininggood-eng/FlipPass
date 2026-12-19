@@ -1509,6 +1509,7 @@ static bool kdbx_parser_derive_transformed_key_aes(
     bool hardware_loaded = false;
     bool hardware_active = false;
     bool hardware_complete = false;
+    uint64_t verified_rounds = 0U;
 
     furi_assert(parser);
     furi_assert(password);
@@ -1575,7 +1576,6 @@ static bool kdbx_parser_derive_transformed_key_aes(
          * calls, and CBC-to-ECB compensation both within and between rounds.
          */
         const uint64_t parity_rounds = (params->rounds > 1U) ? 2U : 1U;
-        uint64_t verified_rounds = 0U;
         memcpy(software_check, software_seed, sizeof(software_check));
         for(uint64_t round = 0U; round < parity_rounds; round++) {
             if(aes_encrypt(software_check, software_check, aes_ctx) != EXIT_SUCCESS ||
