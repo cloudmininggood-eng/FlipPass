@@ -54,6 +54,7 @@
 #define FLIPPASS_DEFAULT_IDLE_LOCK_MINUTES      3U
 #define FLIPPASS_DEFAULT_IDLE_EXIT_MINUTES      15U
 #define FLIPPASS_DEFAULT_IDLE_UNLOCK_ATTEMPTS   5U
+#define FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS          45U
 #define FLIPPASS_OTP_TIME_ZONE_MIN_MINUTES      (-12 * 60)
 #define FLIPPASS_OTP_TIME_ZONE_MAX_MINUTES      (14 * 60)
 #define FLIPPASS_OTP_TIME_ZONE_STEP_MINUTES     30
@@ -484,6 +485,8 @@ typedef struct {
     uint16_t password_gen_length; /**< Requested generated password length. */
     uint32_t password_gen_selected_index; /**< Last selected row in the generator form. */
     bool password_gen_auto_open_field_name; /**< True when a new custom field should edit Name first. */
+    uint32_t autotype_builder_selected_index; /**< Last selected action in the AutoType sequence builder. */
+    char autotype_builder_header[STATUS_TITLE_SIZE]; /**< Persistent submenu header for the AutoType builder. */
 } FlipPassUiState;
 
 typedef struct {
@@ -607,6 +610,7 @@ typedef struct App {
             FuriString* last_open_file_path;
             uint32_t last_open_count;
             bool keyboard_layout_configured;
+            uint16_t autotype_gap_ms;
             int16_t otp_time_zone_minutes;
             bool always_allow_ext;
             TextInput* text_input;
@@ -658,6 +662,7 @@ typedef struct App {
             uint8_t editor_idle_unlock_attempts;
             uint8_t editor_icon_id;
             uint16_t editor_idle_exit_minutes;
+            uint16_t editor_autotype_gap_ms;
             bool editor_always_allow_ext;
             bool editor_icon_picker_pinned;
             uint32_t editor_keyboard_layout_index;
@@ -696,6 +701,8 @@ typedef struct App {
             uint16_t password_gen_length;
             uint32_t password_gen_selected_index;
             bool password_gen_auto_open_field_name;
+            uint32_t autotype_builder_selected_index;
+            char autotype_builder_header[STATUS_TITLE_SIZE];
         };
     };
 } App;

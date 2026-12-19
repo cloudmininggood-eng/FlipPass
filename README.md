@@ -30,12 +30,16 @@ FlipPass is the Flipper Zero implementation of the KeePass password manager; it 
 4. For Bluetooth HID, pair or reconnect the host before sending credentials.
 5. To select the keyboard layout, hold the chosen typing method (USB ("Right") or BT ("Left")).
     - For stop tipyng, press "Back".
+    - In Config, **AutoType Gap** adjusts inter-key pacing if a host drops characters.
 6. To exit quickly, hold "Back".
 
 ## Notes
 
 - The application can write via USB HID or via Bluetooth HID profile (preferably paired with the BadUSB app beforehand).
 - To reduce typing errors, FlipPass can send characters using the Windows Alt+Num Keypad input method. (The default method is either this one or the last keyboard layout used in BadUSB.)
+- For Windows 11 USB setup, AutoType tokens/timing controls, and keyboard-layout troubleshooting, see [docs/USB_AUTOTYPE.md](docs/USB_AUTOTYPE.md).
+- For large database creation and editing, FlipPass can promote its encrypted field-data vault from RAM to the SD card when memory pressure requires it; see [docs/ENCRYPTED_SESSION_VAULT.md](docs/ENCRYPTED_SESSION_VAULT.md).
+- The password generator includes Full Safe and Alnum Safe presets that omit lookalikes such as O/o, 0, I/l, and 1.
 - Due to RAM requirements and limitations, the application may not function during decompression or saving if the qFlipper application is connected simultaneously.
 - Depending on the number and size of database entries, you may need to use an encrypted binary file in flash memory to store the entry model. This will be explicitly requested.
 - In File Explorer > Menu > Config: You can configure auto-lock and closes times, as well as attempts to unlock before deleting the active session and pre-authorized use of the encrypted flash session (/ext)

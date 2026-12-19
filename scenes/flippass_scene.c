@@ -15,6 +15,7 @@
 #include "flippass_scene_other_fields.h"
 #include "flippass_scene_password_entry.h"
 #include "flippass_scene_password_generator.h"
+#include "flippass_scene_autotype_builder.h"
 #include "flippass_scene_status.h"
 #include "flippass_scene_text_view.h"
 #include "flippass_scene_vault_fallback.h"
@@ -33,6 +34,7 @@ void (*const flippass_scene_on_enter_handlers[])(void*) = {
     flippass_scene_text_view_on_enter,
     flippass_scene_password_generator_on_enter,
     flippass_scene_status_on_enter,
+    flippass_scene_autotype_builder_on_enter,
 };
 
 /** @brief Array of on_event handlers for each scene. */
@@ -49,6 +51,7 @@ bool (*const flippass_scene_on_event_handlers[])(void*, SceneManagerEvent) = {
     flippass_scene_text_view_on_event,
     flippass_scene_password_generator_on_event,
     flippass_scene_status_on_event,
+    flippass_scene_autotype_builder_on_event,
 };
 
 /** @brief Array of on_exit handlers for each scene. */
@@ -65,6 +68,7 @@ void (*const flippass_scene_on_exit_handlers[])(void*) = {
     flippass_scene_text_view_on_exit,
     flippass_scene_password_generator_on_exit,
     flippass_scene_status_on_exit,
+    flippass_scene_autotype_builder_on_exit,
 };
 
 /** @brief Scene manager handlers structure. */
@@ -72,5 +76,5 @@ const SceneManagerHandlers flippass_scene_handlers = {
     .on_enter_handlers = flippass_scene_on_enter_handlers,
     .on_event_handlers = flippass_scene_on_event_handlers,
     .on_exit_handlers  = flippass_scene_on_exit_handlers,
-    .scene_num         = FlipPassScene_Status + 1,
+    .scene_num         = FlipPassScene_AutotypeBuilder + 1,
 };

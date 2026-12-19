@@ -2285,6 +2285,7 @@ void flippass_save_settings(App* app) {
     char idle_lock_text[8];
     char idle_attempts_text[8];
     char idle_exit_text[8];
+    char autotype_gap_text[8];
     char password_gen_charset_text[8];
     char password_gen_length_text[8];
     FLIPPASS_MEMORY_LOG(app, "settings_format_alloc", sizeof(last_open_count_text));
@@ -2385,6 +2386,14 @@ void flippass_save_settings(App* app) {
             idle_exit_text, sizeof(idle_exit_text), "%u", (unsigned int)app->idle_exit_minutes);
         flipper_format_write_string_cstr(file, "idle_exit_minutes", idle_exit_text);
         snprintf(
+            autotype_gap_text,
+            sizeof(autotype_gap_text),
+            "%u",
+            (unsigned int)((app->autotype_gap_ms >= 10U && app->autotype_gap_ms <= 500U) ?
+                               app->autotype_gap_ms :
+                               FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS));
+        flipper_format_write_string_cstr(file, "autotype_gap_ms", autotype_gap_text);
+        snprintf(
             password_gen_charset_text,
             sizeof(password_gen_charset_text),
             "%u",
@@ -2418,6 +2427,7 @@ static void flippass_load_settings(App* app) {
     FuriString* idle_lock = furi_string_alloc();
     FuriString* idle_attempts = furi_string_alloc();
     FuriString* idle_exit = furi_string_alloc();
+    FuriString* autotype_gap = furi_string_alloc();
     FuriString* password_gen_setting = furi_string_alloc();
     bool stored_keyboard_layout_configured = false;
     bool has_keyboard_layout_configured = false;
@@ -2434,6 +2444,7 @@ static void flippass_load_settings(App* app) {
     app->idle_lock_minutes = FLIPPASS_DEFAULT_IDLE_LOCK_MINUTES;
     app->idle_unlock_attempts = FLIPPASS_DEFAULT_IDLE_UNLOCK_ATTEMPTS;
     app->idle_exit_minutes = FLIPPASS_DEFAULT_IDLE_EXIT_MINUTES;
+    app->autotype_gap_ms = FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS;
     app->password_gen_charset = FLIPPASS_PASSWORD_GEN_DEFAULT_CHARSET;
     app->password_gen_length = FLIPPASS_PASSWORD_GEN_DEFAULT_LENGTH;
 
@@ -2586,6 +2597,17 @@ static void flippass_load_settings(App* app) {
         }
 
         flipper_format_rewind(file);
+        furi_string_reset(autotype_gap);
+        if(flipper_format_read_string(file, "autotype_gap_ms", autotype_gap) &&
+           !furi_string_empty(autotype_gap)) {
+            char* parse_end = NULL;
+            const unsigned long parsed = strtoul(furi_string_get_cstr(autotype_gap), &parse_end, 10);
+            if(parse_end != NULL && *parse_end == '\0' && parsed >= 10U && parsed <= 500U) {
+                app->autotype_gap_ms = (uint16_t)parsed;
+            }
+        }
+
+        flipper_format_rewind(file);
         furi_string_reset(password_gen_setting);
         if(flipper_format_read_string(file, "password_gen_charset", password_gen_setting) &&
            !furi_string_empty(password_gen_setting)) {
@@ -2638,6 +2660,7 @@ static void flippass_load_settings(App* app) {
     furi_string_free(idle_lock);
     furi_string_free(idle_attempts);
     furi_string_free(idle_exit);
+    furi_string_free(autotype_gap);
     furi_string_free(password_gen_setting);
 }
 
@@ -2727,6 +2750,7 @@ static App* flippass_app_alloc(const char* args) {
     app->last_open_count = 0U;
     app->keyboard_layout_configured = false;
     app->otp_time_zone_minutes = 0;
+    app->autotype_gap_ms = FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS;
     app->always_allow_ext = false;
 
     app->text_input = NULL;

@@ -97,11 +97,14 @@ static void flippass_editor_clear_context(App* app) {
         (unsigned long long)FLIPPASS_OTP_DEFAULT_COUNTER);
     app->password_gen_target = FlipPassPasswordGenTargetNone;
     app->password_gen_auto_open_field_name = false;
+    app->autotype_builder_selected_index = 0U;
+    app->autotype_builder_header[0] = '\0';
     app->editor_selected_index = 0U;
     app->editor_return_scene = FlipPassScene_FileBrowser;
     app->editor_idle_lock_minutes = app->idle_lock_minutes;
     app->editor_idle_unlock_attempts = app->idle_unlock_attempts;
     app->editor_idle_exit_minutes = app->idle_exit_minutes;
+    app->editor_autotype_gap_ms = app->autotype_gap_ms;
     app->editor_always_allow_ext = app->always_allow_ext;
     app->editor_keyboard_layout_index = 0U;
     app->editor_keyboard_layout_use_alt = true;
@@ -289,7 +292,7 @@ static uint32_t flippass_editor_commit_index(const App* app) {
     case FlipPassEditorModeEditCustomField:
         return 3U;
     case FlipPassEditorModeGlobalConfig:
-        return 6U;
+        return 7U;
     case FlipPassEditorModeNone:
     default:
         return 0U;
@@ -629,6 +632,18 @@ static const uint8_t flippass_editor_idle_unlock_attempts[] = {
     10U,
 };
 
+static const uint16_t flippass_editor_autotype_gap_values[] = {
+    20U,
+    30U,
+    FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS,
+    60U,
+    80U,
+    100U,
+    150U,
+    200U,
+    300U,
+};
+
 static void flippass_editor_minutes_text(uint16_t minutes, char* text, size_t text_size) {
     if(minutes == 0U) {
         snprintf(text, text_size, "%s", "Off");
@@ -691,6 +706,25 @@ static void flippass_editor_config_attempts_change_callback(VariableItem* item) 
 
     app->editor_idle_unlock_attempts = flippass_editor_idle_unlock_attempts[index];
     snprintf(text, sizeof(text), "%u", (unsigned int)app->editor_idle_unlock_attempts);
+    variable_item_set_current_value_text(item, text);
+}
+
+static uint8_t flippass_editor_autotype_gap_to_index(uint16_t delay_ms) {
+    for(uint8_t index = 0U; index < COUNT_OF(flippass_editor_autotype_gap_values); index++) {
+        if(flippass_editor_autotype_gap_values[index] == delay_ms) {
+            return index;
+        }
+    }
+    return 2U;
+}
+
+static void flippass_editor_config_autotype_gap_change_callback(VariableItem* item) {
+    App* app = variable_item_get_context(item);
+    const uint8_t index = variable_item_get_current_value_index(item);
+    char text[12];
+
+    app->editor_autotype_gap_ms = flippass_editor_autotype_gap_values[index];
+    snprintf(text, sizeof(text), "%ums", (unsigned int)app->editor_autotype_gap_ms);
     variable_item_set_current_value_text(item, text);
 }
 
@@ -889,6 +923,16 @@ static void flippass_editor_add_config_items(App* app) {
     } else {
         flippass_editor_add_text_item(app, "Keyboard Layout", "Unavailable", false);
     }
+
+    item = variable_item_list_add(
+        app->variable_item_list,
+        "AutoType Gap",
+        COUNT_OF(flippass_editor_autotype_gap_values),
+        flippass_editor_config_autotype_gap_change_callback,
+        app);
+    variable_item_set_current_value_index(
+        item, flippass_editor_autotype_gap_to_index(app->editor_autotype_gap_ms));
+    flippass_editor_config_autotype_gap_change_callback(item);
     furi_string_free(error);
 }
 
@@ -1790,6 +1834,7 @@ static bool flippass_editor_execute_global_config_commit(App* app) {
     app->idle_lock_minutes = app->editor_idle_lock_minutes;
     app->idle_unlock_attempts = app->editor_idle_unlock_attempts;
     app->idle_exit_minutes = app->editor_idle_exit_minutes;
+    app->autotype_gap_ms = app->editor_autotype_gap_ms;
     app->otp_time_zone_minutes = app->editor_otp_time_zone_minutes;
     app->always_allow_ext = app->editor_always_allow_ext;
 
@@ -2026,7 +2071,12 @@ static void flippass_editor_trim_for_crud_commit(App* app) {
     flippass_db_deactivate_entry(app);
     flippass_db_browser_clear_title_cache(app);
 
-    /* Promote the RAM vault to /ext before the CRUD plugin loads.  This is the
+    /* Database creation/editing is allowed to use the encrypted /ext vault
+     * as overflow storage. Set this before the early promotion check so it can
+     * free RAM pages before the CRUD plugin is loaded. */
+    app->allow_ext_vault_promotion = true;
+
+    /* Promote the RAM vault to /ext before the CRUD plugin loads. This is the
      * primary fragmentation-prevention call: vault pages are freed while the heap
      * is at its cleanest (UI state just released, CRUD FAP not yet loaded), so
      * the freed pages coalesce into the largest possible contiguous region that
@@ -2513,6 +2563,14 @@ static void flippass_editor_text_input_done(void* context) {
         return;
     }
 
+    if(original_target == FlipPassEditorTextTargetEntryAutotype && accepted_text != NULL &&
+       accepted_size > 0U && accepted_text[0] == '\0') {
+        app->autotype_builder_selected_index = 0U;
+        scene_manager_previous_scene(app->scene_manager);
+        scene_manager_next_scene(app->scene_manager, FlipPassScene_AutotypeBuilder);
+        return;
+    }
+
     if(original_target == FlipPassEditorTextTargetCustomFieldName &&
        app->editor_mode == FlipPassEditorModeAddCustomField) {
         app->editor_selected_index = 1U;
@@ -2663,7 +2721,9 @@ void flippass_scene_editor_text_input_on_enter(void* context) {
         buffer,
         buffer_size,
         flippass_editor_text_target_select_default(app));
-    if(flippass_editor_text_target_can_generate_password(app)) {
+    if(flippass_editor_text_target_can_generate_password(app) ||
+       app->editor_text_target == FlipPassEditorTextTargetEntryAutotype) {
+        /* An empty AutoType field is the shortcut into the guided sequence builder. */
         text_input_set_minimum_length(app->text_input, 0U);
     }
     text_input_set_is_password(

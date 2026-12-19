@@ -6,6 +6,7 @@
 #include <core/kernel.h>
 
 #include <furi_hal.h>
+#include "flippass_output_keypad_map.h"
 #include <storage/storage.h>
 #include <toolbox/path.h>
 #include <stdio.h>
@@ -377,6 +378,10 @@ static bool flippass_output_session_begin(FlipPassOutputSession* session) {
         (session->transport == FlipPassOutputActionPluginTransportBluetooth) ?
             FLIPPASS_BLE_STEP_DELAY_MS :
             FLIPPASS_USB_STEP_DELAY_MS;
+    if(session->request != NULL && session->request->autotype_gap_ms >= 10U &&
+       session->request->autotype_gap_ms <= 500U) {
+        session->default_delay_ms = session->request->autotype_gap_ms;
+    }
 
     if(!session->use_alt_numpad && !flippass_output_load_layout_file(session)) {
         return false;
@@ -1443,8 +1448,7 @@ static bool flippass_output_vk_to_hid(uint32_t vkey, bool force_extended, uint16
         return true;
     }
 
-    if(vkey >= 0x60U && vkey <= 0x69U) {
-        *hid_key = (uint16_t)(HID_KEYPAD_0 + vkey - 0x60U);
+    if(flippass_output_keypad_vkey_to_hid(vkey, hid_key)) {
         return true;
     }
 

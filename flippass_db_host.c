@@ -626,6 +626,11 @@ static bool flippass_db_prepare_editable_session(App* app, FuriString* error) {
 
     flippass_db_trim_for_model_mutation(app);
 
+    /* New database creation and model edits may use the encrypted /ext vault
+     * as an overflow store. Keep ordinary work RAM-backed until pressure or
+     * an allocation/write retry actually requires promotion. */
+    app->allow_ext_vault_promotion = true;
+
     /* Safety-net promotion: if the call site did not already promote (e.g. the
      * mutation was triggered outside the normal editor commit path), try here.
      * With the CRUD plugin already in memory the window is smaller, but vault
@@ -644,13 +649,29 @@ static bool flippass_db_prepare_editable_session(App* app, FuriString* error) {
 
     if(app->vault == NULL) {
         app->vault = kdbx_vault_alloc(KDBXVaultBackendRam, NULL, 0U);
+        if(app->vault != NULL && kdbx_vault_storage_failed(app->vault)) {
+            kdbx_vault_free(app->vault);
+            app->vault = NULL;
+        }
+
+        /* If the initial RAM vault itself cannot be created, start directly
+         * on the encrypted SD-card vault rather than failing a new DB/edit. */
+        if(app->vault == NULL && app->allow_ext_vault_promotion &&
+           kdbx_vault_backend_supported(KDBXVaultBackendFileExt)) {
+            app->vault = kdbx_vault_alloc(KDBXVaultBackendFileExt, NULL, 0U);
+            if(app->vault != NULL && kdbx_vault_storage_failed(app->vault)) {
+                kdbx_vault_free(app->vault);
+                app->vault = NULL;
+            }
+        }
+
         if(app->vault == NULL) {
             if(error != NULL) {
-                furi_string_set_str(error, "Not enough RAM is available for the editable vault.");
+                furi_string_set_str(error, "The editable vault needs RAM, and its encrypted /ext fallback could not be created.");
             }
             return false;
         }
-        app->active_vault_backend = KDBXVaultBackendRam;
+        app->active_vault_backend = kdbx_vault_get_backend(app->vault);
     }
 
     flippass_db_refresh_model_budget(app);

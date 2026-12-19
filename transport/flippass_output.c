@@ -477,6 +477,9 @@ bool flippass_output_execute_request(App* app, const FlipPassOutputRequest* sour
             (source->username_ref != NULL) ? source->username_ref->plain_len : 0U,
         .password_ref_plain_len =
             (source->password_ref != NULL) ? source->password_ref->plain_len : 0U,
+        .autotype_gap_ms = (source->action == FlipPassOutputActionAutotype) ?
+                               app->autotype_gap_ms :
+                               0U,
     };
 
     bool ok = true;

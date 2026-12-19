@@ -24,10 +24,14 @@ static const uint16_t flippass_password_gen_lengths[] = {
     16U,
     20U,
     24U,
+    28U,
     32U,
+    40U,
     48U,
     64U,
+    96U,
     128U,
+    192U,
     FLIPPASS_PASSWORD_GEN_MAX_LENGTH,
 };
 
@@ -42,6 +46,8 @@ static const FlipPassPasswordGenCharset flippass_password_gen_charset_options[] 
     FlipPassPasswordGenCharsetNumeric,
     FlipPassPasswordGenCharsetOctal,
     FlipPassPasswordGenCharsetBinary,
+    FlipPassPasswordGenCharsetFullNoAmbiguous,
+    FlipPassPasswordGenCharsetAlnumNoAmbiguous,
 };
 
 static const char* flippass_password_gen_charset_text(FlipPassPasswordGenCharset charset) {
@@ -64,6 +70,10 @@ static const char* flippass_password_gen_charset_text(FlipPassPasswordGenCharset
         return "Octal";
     case FlipPassPasswordGenCharsetBinary:
         return "Binary";
+    case FlipPassPasswordGenCharsetFullNoAmbiguous:
+        return "Full Safe";
+    case FlipPassPasswordGenCharsetAlnumNoAmbiguous:
+        return "Alnum Safe";
     case FlipPassPasswordGenCharsetFull:
     default:
         return "Full";

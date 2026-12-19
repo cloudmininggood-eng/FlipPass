@@ -579,7 +579,7 @@ finish:
         } else {
             furi_string_set_str(
                 error,
-                "USB HID did not detect a host in time, or the selected data contains unsupported characters or tokens.");
+                "USB HID could not finish typing. On Windows 11, use a data-capable USB cable, keep the target field focused, and select the keyboard layout that matches Windows (usually en-US). Check the entry's AutoType tokens, then retry.");
         }
     }
 
