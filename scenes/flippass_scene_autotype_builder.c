@@ -48,49 +48,35 @@ static const char* const flippass_autotype_builder_tokens[] = {
     "{DELAY 1000}",
 };
 
+/* The editor already owns a VariableItemList view. Reuse it instead of
+ * allocating a second Submenu view while the editor and text-input views are
+ * still resident; this keeps the builder usable on the Flipper's small heap. */
 static void flippass_autotype_builder_select_callback(void* context, uint32_t index) {
     App* app = context;
     view_dispatcher_send_custom_event(app->view_dispatcher, index + 1U);
 }
 
-static void flippass_autotype_builder_update_header(App* app) {
-    size_t token_count = 0U;
-    const char* sequence = app->editor_entry_autotype;
-    for(size_t index = 0U; sequence[index] != '\0'; index++) {
-        if(sequence[index] == '{') {
-            token_count++;
-        }
-    }
-
-    if(token_count == 0U) {
-        snprintf(app->autotype_builder_header, sizeof(app->autotype_builder_header), "%s", "AutoType Builder");
-    } else {
-        snprintf(
-            app->autotype_builder_header,
-            sizeof(app->autotype_builder_header),
-            "AutoType Builder (%lu steps)",
-            (unsigned long)token_count);
-    }
-}
-
 static void flippass_autotype_builder_build_menu(App* app) {
-    submenu_reset(app->submenu);
-    flippass_autotype_builder_update_header(app);
-    submenu_set_header(app->submenu, app->autotype_builder_header);
+    variable_item_list_reset(app->variable_item_list);
 
     for(uint32_t index = 0U; index < FlipPassAutotypeBuilderItemCount; index++) {
-        submenu_add_item(
-            app->submenu,
+        VariableItem* item = variable_item_list_add(
+            app->variable_item_list,
             flippass_autotype_builder_labels[index],
-            index,
-            flippass_autotype_builder_select_callback,
+            1U,
+            NULL,
             app);
+        variable_item_set_current_value_text(item, " ");
     }
+
+    variable_item_list_set_enter_callback(
+        app->variable_item_list, flippass_autotype_builder_select_callback, app);
 
     if(app->autotype_builder_selected_index >= FlipPassAutotypeBuilderItemCount) {
         app->autotype_builder_selected_index = FlipPassAutotypeBuilderItemUsername;
     }
-    submenu_set_selected_item(app->submenu, app->autotype_builder_selected_index);
+    variable_item_list_set_selected_item(
+        app->variable_item_list, (uint8_t)app->autotype_builder_selected_index);
 }
 
 static void flippass_autotype_builder_show_full(App* app) {
@@ -112,9 +98,11 @@ static void flippass_autotype_builder_finish(App* app) {
 void flippass_scene_autotype_builder_on_enter(void* context) {
     App* app = context;
 
-    flippass_ui_ensure_submenu(app);
+    /* The builder is reached only from the entry editor; its list is normally
+     * already allocated. Keep the ensure call for lifecycle recovery paths. */
+    flippass_ui_ensure_variable_item_list(app);
     flippass_autotype_builder_build_menu(app);
-    view_dispatcher_switch_to_view(app->view_dispatcher, AppViewSubmenu);
+    view_dispatcher_switch_to_view(app->view_dispatcher, AppViewVariableItemList);
 }
 
 bool flippass_scene_autotype_builder_on_event(void* context, SceneManagerEvent event) {
@@ -157,7 +145,7 @@ bool flippass_scene_autotype_builder_on_event(void* context, SceneManagerEvent e
 
 void flippass_scene_autotype_builder_on_exit(void* context) {
     App* app = context;
-    if(app->submenu != NULL) {
-        submenu_reset(app->submenu);
+    if(app->variable_item_list != NULL) {
+        variable_item_list_reset(app->variable_item_list);
     }
 }
