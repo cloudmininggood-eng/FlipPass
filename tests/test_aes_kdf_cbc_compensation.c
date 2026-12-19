@@ -4,6 +4,23 @@
 #include <stdio.h>
 #include <string.h>
 
+static bool cbc_encrypt_block(
+    const uint8_t input[16],
+    uint8_t chain[16],
+    uint8_t output[16],
+    const aes_encrypt_ctx* aes) {
+    uint8_t block[16];
+    for(size_t i = 0U; i < sizeof(block); i++) {
+        block[i] = input[i] ^ chain[i];
+    }
+    const bool ok = aes_encrypt(block, output, aes) == EXIT_SUCCESS;
+    if(ok) {
+        memcpy(chain, output, sizeof(block));
+    }
+    memset(block, 0, sizeof(block));
+    return ok;
+}
+
 static bool test_cbc_compensation(uint64_t rounds) {
     static const uint8_t salt[32] = {
         0x91, 0x27, 0x44, 0xAC, 0x06, 0x51, 0xE3, 0x78,
@@ -21,6 +38,7 @@ static bool test_cbc_compensation(uint64_t rounds) {
     aes_encrypt_ctx aes;
     uint8_t reference[32];
     uint8_t emulated[32];
+    uint8_t cbc_chain[16] = {0U};
 
     if(aes_encrypt_key256(salt, &aes) != EXIT_SUCCESS) {
         return false;
@@ -45,14 +63,14 @@ static bool test_cbc_compensation(uint64_t rounds) {
                 input[i] ^= emulated[i + 16U];
             }
         }
-        if(aes_encrypt(input, next, &aes) != EXIT_SUCCESS) {
+        if(!cbc_encrypt_block(input, cbc_chain, next, &aes)) {
             return false;
         }
 
         for(size_t i = 0U; i < sizeof(input); i++) {
             input[i] = emulated[i + 16U] ^ next[i];
         }
-        if(aes_encrypt(input, next + 16U, &aes) != EXIT_SUCCESS) {
+        if(!cbc_encrypt_block(input, cbc_chain, next + 16U, &aes)) {
             return false;
         }
 
@@ -68,6 +86,7 @@ static bool test_cbc_compensation(uint64_t rounds) {
     memset(&aes, 0, sizeof(aes));
     memset(reference, 0, sizeof(reference));
     memset(emulated, 0, sizeof(emulated));
+    memset(cbc_chain, 0, sizeof(cbc_chain));
     return true;
 }
 
