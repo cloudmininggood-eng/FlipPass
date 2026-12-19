@@ -667,8 +667,7 @@ static bool flippass_db_prepare_editable_session(App* app, FuriString* error) {
 
         if(app->vault == NULL) {
             if(error != NULL) {
-                furi_string_set_str(
-                    error, "Not enough RAM is available for the editable vault, and the encrypted /ext session vault could not be created.");
+                furi_string_set_str(error, "The editable vault needs RAM, and its encrypted /ext fallback could not be created.");
             }
             return false;
         }
