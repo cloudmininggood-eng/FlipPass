@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - fix/crash-safe-kdbx-save
+      - fix/usb-autotype-password-generator
   pull_request:
     branches:
       - main
+      - fix/crash-safe-kdbx-save
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,11 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Run host HID keypad mapping regression
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I. tests/test_output_keypad_map.c -o /tmp/test_output_keypad_map
+          /tmp/test_output_keypad_map
 
       - name: Set up Python
         uses: actions/setup-python@v5
