@@ -27,10 +27,12 @@ typedef enum {
     FlipPassPasswordGenCharsetOctal,
     FlipPassPasswordGenCharsetBinary,
     FlipPassPasswordGenCharsetLayout,
+    FlipPassPasswordGenCharsetFullNoAmbiguous,
+    FlipPassPasswordGenCharsetAlnumNoAmbiguous,
 } FlipPassPasswordGenCharset;
 
 #define FLIPPASS_PASSWORD_GEN_DEFAULT_CHARSET FlipPassPasswordGenCharsetFull
-#define FLIPPASS_PASSWORD_GEN_CHARSET_MAX     FlipPassPasswordGenCharsetLayout
+#define FLIPPASS_PASSWORD_GEN_CHARSET_MAX     FlipPassPasswordGenCharsetAlnumNoAmbiguous
 
 #ifdef __cplusplus
 }
