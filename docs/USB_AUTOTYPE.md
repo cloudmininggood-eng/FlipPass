@@ -38,7 +38,7 @@ The current parser also supports `{CLEARFIELD}` and Windows virtual-key actions 
 
 The generator keeps the existing Full, Alnum, Alpha, Symbols, Decimal, Hex, UTF-8, Octal, Binary, and Layout presets. Two new presets are available:
 
-- **Full Safe**: lowercase, uppercase, digits, and symbols while excluding easy-to-confuse `O`, `0`, `I`, `l`, and `1`.
+- **Full Safe**: lowercase, uppercase, digits, and symbols while excluding easy-to-confuse `O/o`, `0`, `I/l`, and `1`.
 - **Alnum Safe**: lowercase, uppercase, and digits with those same lookalikes excluded.
 
 The generator still uses the Flipper hardware random source and enforces at least one character from each selected class when the password is long enough. Length choices now include 28, 40, 96, and 192 in addition to the previous values; the maximum remains 255 characters.
