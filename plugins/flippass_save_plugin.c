@@ -671,7 +671,7 @@ cleanup:
             FuriString* transaction_path =
                 furi_string_alloc_printf("%s.txn",ctx->request->file_path);
             if(transaction_path != NULL) {
-                if(!storage_file_exists(ctx->storage,furi_string_get_cstr(transaction_path))) {
+                if(storage_common_stat(ctx->storage,furi_string_get_cstr(transaction_path),NULL) == FSE_NOT_EXIST) {
                     storage_simply_remove(ctx->storage,furi_string_get_cstr(ctx->temp_path));
                 }
                 furi_string_free(transaction_path);
