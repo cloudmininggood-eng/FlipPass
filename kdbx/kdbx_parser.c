@@ -1584,16 +1584,12 @@ static bool kdbx_parser_derive_transformed_key_aes(
         memcpy(hardware_check, software_seed, sizeof(hardware_check));
         hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, true) &&
                           memcmp(hardware_check, software_check, sizeof(hardware_check)) == 0;
+        if(hardware_active) {
+            /* The successful parity-check round is also round one of the KDF. */
+            memcpy(composite_key, hardware_check, sizeof(composite_key));
+        }
         memzero(hardware_check, sizeof(hardware_check));
         memzero(software_check, sizeof(software_check));
-
-        if(hardware_active) {
-            memcpy(composite_key, software_seed, sizeof(composite_key));
-            /* Recompute the validated first round into the live state. */
-            if(!kdbx_parser_aes_kdf_hal_round(composite_key, true)) {
-                hardware_active = false;
-            }
-        }
     }
 
     if(hardware_loaded && !hardware_active) {
