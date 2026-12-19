@@ -5,10 +5,12 @@ on:
     branches:
       - fix/crash-safe-kdbx-save
       - fix/usb-autotype-password-generator
+      - perf/hardware-aes-kdf
   pull_request:
     branches:
       - main
       - fix/crash-safe-kdbx-save
+      - fix/usb-autotype-password-generator
   workflow_dispatch:
 
 permissions:
@@ -41,6 +43,14 @@ jobs:
         run: |
           cc -std=c11 -Wall -Wextra -Werror -I. tests/test_autotype_builder.c -o /tmp/test_autotype_builder
           /tmp/test_autotype_builder
+
+      - name: Run AES-KDF CBC compensation regression
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -Ikdbx \
+            tests/test_aes_kdf_cbc_compensation.c \
+            kdbx/aescrypt.c kdbx/aeskey.c kdbx/aestab.c \
+            -o /tmp/test_aes_kdf_cbc_compensation
+          /tmp/test_aes_kdf_cbc_compensation
 
       - name: Set up Python
         uses: actions/setup-python@v5
