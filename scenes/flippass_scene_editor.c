@@ -2075,7 +2075,7 @@ static bool flippass_editor_execute_rename_file_commit(App* app) {
     flippass_editor_config_layout_unload_plugin(app);
 
     /* A rename must not move a partially replaced database away from its sidecars. */
-    if(flippass_save_recover_database(furi_string_get_cstr(app->pending_path), error)) {
+    if(flippass_save_recover_database(app, furi_string_get_cstr(app->pending_path), error)) {
         const FlipPassFilePluginV1* plugin = flippass_editor_file_plugin_load(app, error);
         if(plugin != NULL) {
             ok = plugin->rename_database(
