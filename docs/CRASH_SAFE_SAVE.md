@@ -34,6 +34,14 @@ Do not delete a matching `.tmp`, `.bak`, or `.txn` file while recovery is
 pending. The file browser filters these sidecars out of the normal database
 list.
 
+## File management
+
+Rename and delete both run recovery before operating on the selected database.
+The delete path refuses to proceed while a transaction marker remains, then
+removes the reserved `.tmp` and `.bak` sidecars along with the selected
+database. This prevents a hidden recovery candidate from unexpectedly
+reappearing after a user has deleted the database.
+
 ## Firmware validation still required
 
 The source-level change should be built with the same uFBT/firmware SDK used
