@@ -299,7 +299,7 @@ done:
     return ok;
 }
 /* Replay a fully synchronized .tmp candidate first; restore .bak on failure. */
-bool flippass_save_recover_database(const char* target_path,FuriString* error) {
+bool flippass_save_host_recover_database(const char* target_path,FuriString* error) {
     Storage* storage=NULL; FuriString* tmp=NULL; FuriString* bak=NULL; FuriString* txn=NULL;
     bool has_tmp=false; bool has_bak=false; bool ok=false; FS_Error st;
     if(target_path==NULL||target_path[0]=='\0'||error==NULL) {
@@ -362,7 +362,7 @@ static bool flippass_save_host_commit_payload(void* context,const char* target_p
         if(error!=NULL) furi_string_set_str(error,"FlipPass received an invalid save commit request.");
         return false;
     }
-    if(!flippass_save_recover_database(target_path,error)) return false;
+    if(!flippass_save_host_recover_database(target_path,error)) return false;
     storage=furi_record_open(RECORD_STORAGE);
     tmp=furi_string_alloc_printf("%s.tmp",target_path);
     bak=furi_string_alloc_printf("%s.bak",target_path);
@@ -1042,7 +1042,7 @@ bool flippass_save_host_execute(
     furi_assert(target_path);
     furi_assert(error);
 
-    if(!flippass_save_recover_database(target_path, error)) {
+    if(!flippass_save_host_recover_database(target_path, error)) {
         furi_string_free(load_error);
         return false;
     }
