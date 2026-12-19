@@ -25,6 +25,9 @@ static const char flippass_password_gen_symbols[] = "!@#$%^&*()-_=+[]{};:,.?/";
 static const char flippass_password_gen_hex[] = "0123456789ABCDEF";
 static const char flippass_password_gen_octal[] = "01234567";
 static const char flippass_password_gen_binary[] = "01";
+static const char flippass_password_gen_safe_lower[] = "abcdefghijkmnopqrstuvwxyz";
+static const char flippass_password_gen_safe_upper[] = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+static const char flippass_password_gen_safe_digits[] = "23456789";
 
 typedef struct {
     const char* const* tokens;
@@ -236,6 +239,17 @@ static size_t flippass_password_gen_build_classes(
         break;
     case FlipPassPasswordGenCharsetBinary:
         classes[class_count++] = flippass_password_gen_binary;
+        break;
+    case FlipPassPasswordGenCharsetFullNoAmbiguous:
+        classes[class_count++] = flippass_password_gen_safe_lower;
+        classes[class_count++] = flippass_password_gen_safe_upper;
+        classes[class_count++] = flippass_password_gen_safe_digits;
+        classes[class_count++] = flippass_password_gen_symbols;
+        break;
+    case FlipPassPasswordGenCharsetAlnumNoAmbiguous:
+        classes[class_count++] = flippass_password_gen_safe_lower;
+        classes[class_count++] = flippass_password_gen_safe_upper;
+        classes[class_count++] = flippass_password_gen_safe_digits;
         break;
     case FlipPassPasswordGenCharsetFull:
     default:
