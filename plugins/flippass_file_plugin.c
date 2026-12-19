@@ -210,6 +210,9 @@ cleanup:
 
 static bool flippass_file_delete_path(const char* path, FuriString* error) {
     Storage* storage = NULL;
+    FuriString* temp_path = NULL;
+    FuriString* backup_path = NULL;
+    FuriString* transaction_path = NULL;
     bool deleted = false;
 
     if(path == NULL || path[0] == '\0' || error == NULL) {
@@ -220,13 +223,46 @@ static bool flippass_file_delete_path(const char* path, FuriString* error) {
     }
 
     storage = furi_record_open(RECORD_STORAGE);
-    deleted = storage_simply_remove(storage, path);
-    furi_record_close(RECORD_STORAGE);
+    temp_path = furi_string_alloc_printf("%s.tmp", path);
+    backup_path = furi_string_alloc_printf("%s.bak", path);
+    transaction_path = furi_string_alloc_printf("%s.txn", path);
+    if(storage == NULL || temp_path == NULL || backup_path == NULL || transaction_path == NULL) {
+        furi_string_set_str(error, "FlipPass could not prepare database deletion.");
+        goto cleanup;
+    }
 
+    /* The host must recover first; never discard a pending transaction's inputs. */
+    const FS_Error transaction_status =
+        storage_common_stat(storage, furi_string_get_cstr(transaction_path), NULL);
+    if(transaction_status == FSE_OK) {
+        furi_string_set_str(error, "Resolve the pending database save before deleting this file.");
+        goto cleanup;
+    }
+    if(transaction_status != FSE_NOT_EXIST) {
+        furi_string_set_str(error, "FlipPass could not inspect the database save marker.");
+        goto cleanup;
+    }
+
+    /* These are reserved save sidecars, not independent user databases. */
+    if(!storage_simply_remove(storage, furi_string_get_cstr(temp_path))) {
+        furi_string_set_str(error, "The temporary database sidecar could not be removed.");
+        goto cleanup;
+    }
+    if(!storage_simply_remove(storage, furi_string_get_cstr(backup_path))) {
+        furi_string_set_str(error, "The previous database backup could not be removed.");
+        goto cleanup;
+    }
+
+    deleted = storage_simply_remove(storage, path);
     if(!deleted) {
         furi_string_set_str(error, "The selected database could not be deleted.");
     }
 
+cleanup:
+    if(transaction_path != NULL) furi_string_free(transaction_path);
+    if(backup_path != NULL) furi_string_free(backup_path);
+    if(temp_path != NULL) furi_string_free(temp_path);
+    if(storage != NULL) furi_record_close(RECORD_STORAGE);
     return deleted;
 }
 

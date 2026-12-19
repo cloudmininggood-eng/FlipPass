@@ -11,7 +11,8 @@ static const FlipPassSaveHostPluginV1* flippass_save_host_get(App* app, FuriStri
         error);
     const FlipPassSaveHostPluginV1* plugin = descriptor ? descriptor->entry_point : NULL;
     if(plugin == NULL || plugin->api_version != FLIPPASS_SAVE_HOST_PLUGIN_API_VERSION ||
-       plugin->current_database == NULL || plugin->execute == NULL
+       plugin->current_database == NULL || plugin->execute == NULL ||
+       plugin->recover_database == NULL
 #if FLIPPASS_ENABLE_DEBUG_SAVE_HOOK
        || plugin->debug_after_open == NULL
 #endif
@@ -30,6 +31,21 @@ static void flippass_save_host_release(App* app) {
     flippass_module_unpin(app, FlipPassModuleSlotSaveHost);
     /* A nested proxy call cannot unload the still-pinned outer frame. */
     flippass_module_unload(app, FlipPassModuleSlotSaveHost);
+}
+
+bool flippass_save_recover_database(App* app, const char* path, FuriString* error) {
+    if(app == NULL || path == NULL || path[0] == '\0' || error == NULL) {
+        if(error != NULL) {
+            furi_string_set_str(error, "No database path was supplied for recovery.");
+        }
+        return false;
+    }
+
+    const FlipPassSaveHostPluginV1* plugin = flippass_save_host_get(app, error);
+    if(plugin == NULL) return false;
+    const bool ok = plugin->recover_database(path, error);
+    flippass_save_host_release(app);
+    return ok;
 }
 
 bool flippass_save_current_database(

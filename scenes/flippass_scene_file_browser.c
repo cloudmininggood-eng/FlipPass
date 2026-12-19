@@ -143,8 +143,10 @@ bool flippass_file_browser_check_database(App* app, const char* path) {
     app->save_uncompressed_requested = false;
     uint32_t compression = KDBX_COMPRESSION_NONE;
     FuriString* error = furi_string_alloc();
-    const FlipPassFilePluginV1* plugin = flippass_file_browser_plugin_load(app, error);
-    const bool ok = plugin != NULL && plugin->check_database(path, &compression, error);
+    bool ok = flippass_save_recover_database(app, path, error);
+    const FlipPassFilePluginV1* plugin =
+        ok ? flippass_file_browser_plugin_load(app, error) : NULL;
+    ok = ok && plugin != NULL && plugin->check_database(path, &compression, error);
     app->open_header_gzip = ok && plugin != NULL && compression == KDBX_COMPRESSION_GZIP;
 
     flippass_module_unload(app, FlipPassModuleSlotFileOps);
@@ -420,19 +422,26 @@ static void flippass_file_browser_clear_last_open_if_matches(App* app, const cha
     }
 }
 
-static bool flippass_file_browser_delete_selected(App* app) {
-    FuriString* error = furi_string_alloc();
-    const FlipPassFilePluginV1* plugin = flippass_file_browser_plugin_load(app, error);
-    const bool deleted = plugin != NULL &&
-                         plugin->delete_path(furi_string_get_cstr(app->pending_path), error);
+static bool flippass_file_browser_delete_selected(App* app, FuriString* error) {
+    const char* path = furi_string_get_cstr(app->pending_path);
+    const FlipPassFilePluginV1* plugin = NULL;
+    bool deleted = false;
+
+    /* Never delete or strand a target while an interrupted save is unresolved. */
+    if(!flippass_save_recover_database(app, path, error)) {
+        return false;
+    }
+
+    plugin = flippass_file_browser_plugin_load(app, error);
+    if(plugin != NULL) {
+        deleted = plugin->delete_path(path, error);
+    }
 
     if(deleted) {
-        flippass_file_browser_clear_last_open_if_matches(
-            app, furi_string_get_cstr(app->pending_path));
+        flippass_file_browser_clear_last_open_if_matches(app, path);
     }
 
     flippass_module_unload(app, FlipPassModuleSlotFileOps);
-    furi_string_free(error);
     return deleted;
 }
 
@@ -696,20 +705,22 @@ bool flippass_scene_file_browser_on_event(void* context, SceneManagerEvent event
         }
 
         if(event.event == (0x100U + DialogExResultRight)) {
+            FuriString* error = furi_string_alloc();
             scene_manager_set_scene_state(
                 app->scene_manager, FlipPassScene_FileBrowser, FlipPassFileBrowserStateBrowse);
-            if(flippass_file_browser_delete_selected(app)) {
+            if(flippass_file_browser_delete_selected(app, error)) {
                 if(flippass_file_browser_render(app)) {
                     view_dispatcher_switch_to_view(app->view_dispatcher, AppViewDbBrowser);
                 }
             } else {
+                const char* message = furi_string_empty(error) ?
+                                          "The selected database could not be deleted." :
+                                          furi_string_get_cstr(error);
                 flippass_scene_status_show(
-                    app,
-                    "Delete Failed",
-                    "The selected database could not be deleted.",
-                    FlipPassScene_FileBrowser);
+                    app, "Delete Failed", message, FlipPassScene_FileBrowser);
                 scene_manager_next_scene(app->scene_manager, FlipPassScene_Status);
             }
+            furi_string_free(error);
             return true;
         }
 

@@ -497,10 +497,15 @@ static bool flippass_save_header_run_internal(
          flippass_save_header_file_write(ctx, work->header_sha, sizeof(work->header_sha), error) &&
          flippass_save_header_file_write(ctx, work->header_hmac, sizeof(work->header_hmac), error);
     if(ok) {
-        storage_file_sync(ctx->file);
-        storage_file_close(ctx->file);
+        const bool sync_ok = storage_file_sync(ctx->file);
+        const bool close_ok = storage_file_close(ctx->file);
         storage_file_free(ctx->file);
         ctx->file = NULL;
+        if(!sync_ok || !close_ok) {
+            flippass_save_header_set_error(
+                ctx, error, "FlipPass could not synchronize the completed KDBX header.");
+            ok = false;
+        }
     }
     flippass_save_header_log_heap(ctx, ok ? "header_write_ok" : "header_write_fail");
 

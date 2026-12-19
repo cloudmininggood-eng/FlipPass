@@ -4,6 +4,7 @@ static const FlipPassSaveHostPluginV1 flippass_save_host_plugin = {
     .api_version = FLIPPASS_SAVE_HOST_PLUGIN_API_VERSION,
     .current_database = flippass_save_host_current_database,
     .execute = flippass_save_host_execute,
+    .recover_database = flippass_save_host_recover_database,
 #if FLIPPASS_ENABLE_DEBUG_SAVE_HOOK
     .debug_after_open = flippass_save_host_debug_after_open,
 #else

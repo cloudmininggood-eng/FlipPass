@@ -13,9 +13,9 @@ extern "C" {
 #define FLIPPASS_SAVE_HEADER_PLUGIN_APP_ID "flippass_save_header"
 #define FLIPPASS_SAVE_HEADER_PLUGIN_API_VERSION 2u
 #define FLIPPASS_SAVE_PLUGIN_APP_ID "flippass_save_writer"
-#define FLIPPASS_SAVE_PLUGIN_API_VERSION 9u
+#define FLIPPASS_SAVE_PLUGIN_API_VERSION 10u
 #define FLIPPASS_SAVE_STAGE_HOST_API_VERSION 1u
-#define FLIPPASS_SAVE_HOST_API_VERSION 9u
+#define FLIPPASS_SAVE_HOST_API_VERSION 10u
 
 typedef enum {
     FlipPassSaveCipherAes256 = 0,
@@ -108,6 +108,7 @@ typedef struct {
         size_t data_size,
         FuriString* error);
     bool (*finish_payload)(void* context, FuriString* error);
+    bool (*commit_target)(void* context, const char* file_path, FuriString* error);
 } FlipPassSaveHostApiV1;
 
 typedef struct {
