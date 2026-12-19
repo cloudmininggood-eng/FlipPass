@@ -2071,7 +2071,12 @@ static void flippass_editor_trim_for_crud_commit(App* app) {
     flippass_db_deactivate_entry(app);
     flippass_db_browser_clear_title_cache(app);
 
-    /* Promote the RAM vault to /ext before the CRUD plugin loads.  This is the
+    /* Database creation/editing is allowed to use the encrypted /ext vault
+     * as overflow storage. Set this before the early promotion check so it can
+     * free RAM pages before the CRUD plugin is loaded. */
+    app->allow_ext_vault_promotion = true;
+
+    /* Promote the RAM vault to /ext before the CRUD plugin loads. This is the
      * primary fragmentation-prevention call: vault pages are freed while the heap
      * is at its cleanest (UI state just released, CRUD FAP not yet loaded), so
      * the freed pages coalesce into the largest possible contiguous region that
