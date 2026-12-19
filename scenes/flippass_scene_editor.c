@@ -2716,7 +2716,9 @@ void flippass_scene_editor_text_input_on_enter(void* context) {
         buffer,
         buffer_size,
         flippass_editor_text_target_select_default(app));
-    if(flippass_editor_text_target_can_generate_password(app)) {
+    if(flippass_editor_text_target_can_generate_password(app) ||
+       app->editor_text_target == FlipPassEditorTextTargetEntryAutotype) {
+        /* An empty AutoType field is the shortcut into the guided sequence builder. */
         text_input_set_minimum_length(app->text_input, 0U);
     }
     text_input_set_is_password(
