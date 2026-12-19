@@ -8,6 +8,7 @@
 #include "../plugins/flippass_file_plugin.h"
 #include "../plugins/flippass_keyboard_layout_plugin.h"
 #include "flippass_scene.h"
+#include "flippass_scene_autotype_builder.h"
 #include "flippass_scene_other_fields.h"
 #include "flippass_scene_password_generator.h"
 #include "flippass_scene_status.h"
@@ -97,6 +98,8 @@ static void flippass_editor_clear_context(App* app) {
         (unsigned long long)FLIPPASS_OTP_DEFAULT_COUNTER);
     app->password_gen_target = FlipPassPasswordGenTargetNone;
     app->password_gen_auto_open_field_name = false;
+    app->autotype_builder_selected_index = 0U;
+    app->autotype_builder_header[0] = '\0';
     app->editor_selected_index = 0U;
     app->editor_return_scene = FlipPassScene_FileBrowser;
     app->editor_idle_lock_minutes = app->idle_lock_minutes;
@@ -2553,6 +2556,14 @@ static void flippass_editor_text_input_done(void* context) {
         flippass_password_generator_prepare(app, generator_target);
         scene_manager_previous_scene(app->scene_manager);
         scene_manager_next_scene(app->scene_manager, FlipPassScene_PasswordGenerator);
+        return;
+    }
+
+    if(original_target == FlipPassEditorTextTargetEntryAutotype && accepted_text != NULL &&
+       accepted_size > 0U && accepted_text[0] == '\0') {
+        app->autotype_builder_selected_index = 0U;
+        scene_manager_previous_scene(app->scene_manager);
+        scene_manager_next_scene(app->scene_manager, FlipPassScene_AutotypeBuilder);
         return;
     }
 

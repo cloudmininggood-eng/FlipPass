@@ -17,6 +17,8 @@ When an entry has no custom AutoType sequence, FlipPass uses:
 {USERNAME}{TAB}{PASSWORD}{ENTER}
 ```
 
+To build a custom sequence on the Flipper, edit an entry's **AutoType** field, leave it empty, and confirm. The **AutoType Builder** opens; select fields and keys in the order they should be typed. For example, choose **Add Username**, **Add Tab**, **Add Password**, then **Add Enter**, and select **Done**. The builder also offers URL, Title, Notes, a 1-second pause, Undo Last, and Clear Sequence. The generated token string is inserted into the entry's AutoType field. You can still type or edit a sequence manually.
+
 Common field placeholders:
 
 - `{USERNAME}`, `{PASSWORD}`, `{URL}`, `{TITLE}`, `{NOTES}`, `{UUID}`

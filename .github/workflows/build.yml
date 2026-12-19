@@ -37,6 +37,11 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -I. tests/test_output_keypad_map.c -o /tmp/test_output_keypad_map
           /tmp/test_output_keypad_map
 
+      - name: Run host AutoType builder regression
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I. tests/test_autotype_builder.c -o /tmp/test_autotype_builder
+          /tmp/test_autotype_builder
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

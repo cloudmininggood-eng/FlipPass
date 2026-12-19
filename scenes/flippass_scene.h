@@ -28,6 +28,7 @@ typedef enum {
     FlipPassScene_TextView, /**< Shared long-text viewer for notes and fields. */
     FlipPassScene_PasswordGenerator, /**< Configure generated password options. */
     FlipPassScene_Status, /**< The status and error scene. */
+    FlipPassScene_AutotypeBuilder, /**< Build an AutoType sequence by selecting fields and keys. */
 } FlipPassScene;
 
 extern const SceneManagerHandlers flippass_scene_handlers; /**< Scene manager handlers. */

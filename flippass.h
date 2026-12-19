@@ -485,6 +485,8 @@ typedef struct {
     uint16_t password_gen_length; /**< Requested generated password length. */
     uint32_t password_gen_selected_index; /**< Last selected row in the generator form. */
     bool password_gen_auto_open_field_name; /**< True when a new custom field should edit Name first. */
+    uint32_t autotype_builder_selected_index; /**< Last selected action in the AutoType sequence builder. */
+    char autotype_builder_header[STATUS_TITLE_SIZE]; /**< Persistent submenu header for the AutoType builder. */
 } FlipPassUiState;
 
 typedef struct {
@@ -699,6 +701,8 @@ typedef struct App {
             uint16_t password_gen_length;
             uint32_t password_gen_selected_index;
             bool password_gen_auto_open_field_name;
+            uint32_t autotype_builder_selected_index;
+            char autotype_builder_header[STATUS_TITLE_SIZE];
         };
     };
 } App;
