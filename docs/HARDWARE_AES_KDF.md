@@ -24,8 +24,10 @@ round's second state block, so it submits `state0 XOR previous_state1`, then
 
 The implementation performs one 16-byte HAL encryption call per half-state
 block. The HAL lock is acquired once for the KDF and released on every exit
-path. The legacy public load/encrypt API receives raw byte buffers; the separate
-byte-swapping helpers used by other HAL modes are deliberately not used here.
+path. Because Flipper's legacy and newer AES HAL paths use different word
+representations, FlipPass probes both raw and word-swapped key/data conventions
+against the existing software AES implementation. Only a convention that
+matches the first one or two complete KDF rounds is selected.
 
 ## Runtime safety gate and fallback
 
@@ -38,7 +40,8 @@ firmware / device.
 If key loading, block encryption, or the parity check fails, FlipPass restarts
 from the original composite key and performs the complete KDF with the existing
 software implementation. The firmware log reports whether hardware passed the
-parity check or whether software fallback was selected. Cancellation and error
+parity check, which word convention was selected, or whether software fallback
+was selected. Cancellation and error
 exits unload the AES engine and clear temporary key material.
 
 A host regression test also compares the CBC-compensated recurrence with
