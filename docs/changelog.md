@@ -1,6 +1,6 @@
 v3.1:
 
-- Optional 6-12 digit session PIN for the in-app lock; master password remains required after app restart.
+- Optional 6-12 digit session PIN is stored as a verifier in the encrypted KDBX metadata and reused after app restart; the master password is still required to open the database.
 
 - Parametric execution now uses the "KDF Cache" whenever possible.
 - The interpretation of nested tags in Auto-Type
