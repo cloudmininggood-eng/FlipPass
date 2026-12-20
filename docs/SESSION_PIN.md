@@ -1,19 +1,20 @@
 # Session PIN
 
-FlipPass can enroll an optional **6-12 digit session PIN** after a database is unlocked.
+FlipPass supports an optional **6–12 digit session PIN** stored with an individual KDBX database.
 
 ## What the PIN unlocks
 
-The PIN unlocks only the currently open, in-memory FlipPass session after its existing inactivity lock activates. At the lock screen, either the session PIN **or the database master password** is accepted. The existing configurable failed-attempt limit still applies; reaching the limit closes the database session.
+After a database is unlocked with its master password, FlipPass offers to set a session PIN if that database does not already have one. The PIN is confirmed and saved immediately into the currently open KDBX database.
 
-The PIN is a convenience for re-entering an already authenticated session. It does not replace the KDBX master password and does not change the KDBX file, its key derivation settings, or the global app configuration.
+When the existing inactivity lock activates, either the session PIN or the database master password is accepted. The existing configurable failed-attempt limit still applies; reaching the limit closes the database session.
 
 ## Storage and restart behavior
 
-- The PIN itself is never written to the SD card or KDBX database.
-- FlipPass stores only a keyed HMAC verifier in RAM, using the current ephemeral session key as the HMAC key.
-- That ephemeral session key is wrapped by the Flipper hardware unique-key enclave; the PIN verifier is cleared when the database session is cleared.
-- Closing FlipPass, restarting the app, or rebooting the Flipper destroys the in-memory verifier and session key. The next launch always requires the database master password.
-- PIN setup is offered after a normal successful unlock. Press Back to skip it; the session will continue to use the master password at the inactivity lock.
+- FlipPass does **not** store the PIN itself.
+- It stores a versioned, salted PIN verifier under the KDBX Meta/CustomData element, inside the normal encrypted database payload.
+- FlipPass loads that verifier only after the KDBX database has been successfully opened with its master password.
+- The PIN is therefore remembered by that database across app restarts. It does not need to be enrolled every time.
+- The PIN verifier is not written to flippass.conf, a separate SD-card file, or another database.
+- A database without a saved PIN continues to use the master password at its inactivity lock. Press Back during the setup prompt to skip enrollment.
 
-The PIN has a deliberately short numeric format, so it should not be treated as a replacement for a strong master password. Protect the physical device and keep the master password private.
+The session PIN is a convenience gate for an already unlocked database, not a replacement for a strong master password. Anyone who can unlock the KDBX with its master password can also access the stored verifier. Keep the master password private and protect the physical device.
