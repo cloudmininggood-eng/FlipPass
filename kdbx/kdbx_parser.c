@@ -1395,21 +1395,50 @@ static bool
  * swap each word on both input and output. A software-vs-hardware first-round
  * check below is mandatory before the accelerated result is trusted.
  */
+static void kdbx_parser_aes_kdf_hal_swap_words(
+    const uint8_t input[16],
+    uint32_t output_words[4]) {
+    for(size_t word = 0U; word < 4U; word++) {
+        uint32_t value = 0U;
+        memcpy(&value, input + (word * sizeof(value)), sizeof(value));
+        output_words[word] = __builtin_bswap32(value);
+    }
+}
+
+static void kdbx_parser_aes_kdf_hal_unswap_words(
+    const uint32_t input_words[4],
+    uint8_t output[16]) {
+    for(size_t word = 0U; word < 4U; word++) {
+        const uint32_t value = __builtin_bswap32(input_words[word]);
+        memcpy(output + (word * sizeof(value)), &value, sizeof(value));
+    }
+}
+
 static bool kdbx_parser_aes_kdf_hal_encrypt_block(
     const uint8_t input[16],
-    uint8_t output[16]) {
-    /*
-     * Use the legacy public HAL's raw byte-buffer convention directly. That
-     * API loads uint32 words into the STM32 AES registers and performs the
-     * matching raw-buffer transfer; the separate *_bswap helpers are used by
-     * other HAL modes and must not be mixed into this path.
-     */
-    return furi_hal_crypto_encrypt(input, output, 16U);
+    uint8_t output[16],
+    bool byte_swap) {
+    if(!byte_swap) {
+        return furi_hal_crypto_encrypt(input, output, 16U);
+    }
+
+    uint32_t input_words[4];
+    uint32_t output_words[4];
+    kdbx_parser_aes_kdf_hal_swap_words(input, input_words);
+    const bool ok = furi_hal_crypto_encrypt(
+        (const uint8_t*)input_words, (uint8_t*)output_words, sizeof(input_words));
+    if(ok) {
+        kdbx_parser_aes_kdf_hal_unswap_words(output_words, output);
+    }
+    memzero(input_words, sizeof(input_words));
+    memzero(output_words, sizeof(output_words));
+    return ok;
 }
 
 static bool kdbx_parser_aes_kdf_hal_round(
     uint8_t state[32],
-    bool first_round) {
+    bool first_round,
+    bool byte_swap) {
     uint8_t input[16];
     uint8_t next_state[32];
 
@@ -1420,7 +1449,7 @@ static bool kdbx_parser_aes_kdf_hal_round(
         }
     }
 
-    if(!kdbx_parser_aes_kdf_hal_encrypt_block(input, next_state)) {
+    if(!kdbx_parser_aes_kdf_hal_encrypt_block(input, next_state, byte_swap)) {
         memzero(input, sizeof(input));
         memzero(next_state, sizeof(next_state));
         return false;
@@ -1430,7 +1459,7 @@ static bool kdbx_parser_aes_kdf_hal_round(
         input[i] = state[i + 16U] ^ next_state[i];
     }
 
-    if(!kdbx_parser_aes_kdf_hal_encrypt_block(input, next_state + 16U)) {
+    if(!kdbx_parser_aes_kdf_hal_encrypt_block(input, next_state + 16U, byte_swap)) {
         memzero(input, sizeof(input));
         memzero(next_state, sizeof(next_state));
         return false;
@@ -1475,6 +1504,7 @@ static bool kdbx_parser_derive_transformed_key_aes(
     uint8_t software_seed[32];
     uint8_t software_check[32];
     uint8_t hal_iv[16] = {0U};
+    uint32_t hal_key_words[8];
     aes_encrypt_ctx* aes_ctx = NULL;
     bool ok = false;
     bool hash_failed = false;
@@ -1482,6 +1512,7 @@ static bool kdbx_parser_derive_transformed_key_aes(
     bool cancelled = false;
     bool hardware_loaded = false;
     bool hardware_active = false;
+    bool hardware_byte_swap = false;
     bool hardware_complete = false;
     uint64_t verified_rounds = 0U;
 
@@ -1529,53 +1560,71 @@ static bool kdbx_parser_derive_transformed_key_aes(
     }
 
     /*
-     * Pass raw KDF key bytes directly to the public Flipper HAL. The legacy
-     * load/encrypt API uses the same byte-buffer convention as its callers;
-     * the separate *_bswap helpers belong to other HAL modes.
-     * furi_hal_crypto_load_key() holds the AES peripheral lock until unload.
+     * Different STM32 HAL AES entry points use different 32-bit word
+     * conventions. Probe both supported representations against software AES
+     * before committing to hardware. The first valid mode remains loaded and
+     * is used for all remaining rounds.
      */
-    hardware_loaded = furi_hal_crypto_load_key(params->salt, hal_iv);
-    memzero(hal_iv, sizeof(hal_iv));
+    const uint64_t parity_rounds = (params->rounds > 1U) ? 2U : 1U;
+    memcpy(software_check, software_seed, sizeof(software_check));
+    for(uint64_t round = 0U; round < parity_rounds; round++) {
+        if(aes_encrypt(software_check, software_check, aes_ctx) != EXIT_SUCCESS ||
+           aes_encrypt(software_check + 16U, software_check + 16U, aes_ctx) != EXIT_SUCCESS) {
+            cipher_failed = true;
+            goto cleanup;
+        }
+    }
 
-    if(hardware_loaded) {
-        /*
-         * Mandatory parity check over the first one or two complete KDF rounds.
-         * This validates HAL byte order, CBC chaining between separate HAL
-         * calls, and CBC-to-ECB compensation both within and between rounds.
-         */
-        const uint64_t parity_rounds = (params->rounds > 1U) ? 2U : 1U;
-        memcpy(software_check, software_seed, sizeof(software_check));
-        for(uint64_t round = 0U; round < parity_rounds; round++) {
-            if(aes_encrypt(software_check, software_check, aes_ctx) != EXIT_SUCCESS ||
-               aes_encrypt(software_check + 16U, software_check + 16U, aes_ctx) != EXIT_SUCCESS) {
-                cipher_failed = true;
-                goto cleanup;
+    uint8_t hardware_check[32];
+    for(uint8_t mode = 0U; mode < 2U && !hardware_active; mode++) {
+        hardware_byte_swap = (mode != 0U);
+        const uint8_t* hal_key = params->salt;
+        if(hardware_byte_swap) {
+            for(size_t word = 0U; word < COUNT_OF(hal_key_words); word++) {
+                uint32_t value = 0U;
+                memcpy(&value, params->salt + (word * sizeof(value)), sizeof(value));
+                hal_key_words[word] = __builtin_bswap32(value);
             }
+            hal_key = (const uint8_t*)hal_key_words;
         }
 
-        uint8_t hardware_check[32];
+        hardware_loaded = furi_hal_crypto_load_key(hal_key, hal_iv);
+        memzero(hal_key_words, sizeof(hal_key_words));
+        if(!hardware_loaded) {
+            continue;
+        }
+
         memcpy(hardware_check, software_seed, sizeof(hardware_check));
-        hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, true);
-        if(hardware_active && parity_rounds > 1U) {
-            hardware_active = kdbx_parser_aes_kdf_hal_round(hardware_check, false);
+        hardware_active = kdbx_parser_aes_kdf_hal_round(
+            hardware_check, true, hardware_byte_swap);
+        for(uint64_t round = 1U; hardware_active && round < parity_rounds; round++) {
+            hardware_active = kdbx_parser_aes_kdf_hal_round(
+                hardware_check, false, hardware_byte_swap);
         }
         hardware_active = hardware_active &&
                           memcmp(hardware_check, software_check, sizeof(hardware_check)) == 0;
+
         if(hardware_active) {
-            FURI_LOG_I("KDBXParser", "AES-KDF backend: hardware AES (parity=%llu rounds)",
-                       (unsigned long long)parity_rounds);
+            FURI_LOG_I(
+                "KDBXParser",
+                "AES-KDF backend: hardware AES (word_swap=%u, parity=%llu rounds)",
+                hardware_byte_swap ? 1U : 0U,
+                (unsigned long long)parity_rounds);
             /* The checked hardware rounds are also rounds of the live KDF. */
             memcpy(composite_key, hardware_check, sizeof(composite_key));
             verified_rounds = parity_rounds;
+        } else {
+            furi_hal_crypto_unload_key();
+            hardware_loaded = false;
         }
-        memzero(hardware_check, sizeof(hardware_check));
-        memzero(software_check, sizeof(software_check));
     }
+    memzero(hardware_check, sizeof(hardware_check));
+    memzero(software_check, sizeof(software_check));
+    memzero(hal_iv, sizeof(hal_iv));
+    memzero(hal_key_words, sizeof(hal_key_words));
 
-    if(hardware_loaded && !hardware_active) {
+    if(!hardware_active) {
         FURI_LOG_I("KDBXParser", "AES-KDF hardware parity failed; using software AES");
-        furi_hal_crypto_unload_key();
-        hardware_loaded = false;
     }
 
     if(hardware_active) {
@@ -1592,7 +1641,7 @@ static bool kdbx_parser_derive_transformed_key_aes(
         }
 
         for(uint64_t i = verified_rounds; i < params->rounds; i++) {
-            if(!kdbx_parser_aes_kdf_hal_round(composite_key, false)) {
+            if(!kdbx_parser_aes_kdf_hal_round(composite_key, false, hardware_byte_swap)) {
                 FURI_LOG_I("KDBXParser", "AES-KDF hardware block failed; restarting in software");
                 hardware_complete = false;
                 break;
@@ -1660,6 +1709,7 @@ cleanup:
     memzero(software_seed, sizeof(software_seed));
     memzero(software_check, sizeof(software_check));
     memzero(hal_iv, sizeof(hal_iv));
+    memzero(hal_key_words, sizeof(hal_key_words));
     if(aes_ctx != NULL) {
         memzero(aes_ctx, sizeof(*aes_ctx));
         free(aes_ctx);
