@@ -136,6 +136,7 @@ App(
         "scenes/flippass_scene_other_field_actions.c",
         "scenes/flippass_scene_other_fields.c",
         "scenes/flippass_scene_password_entry.c",
+        "scenes/flippass_scene_session_pin.c",
         "scenes/flippass_scene_password_generator.c",
         "scenes/flippass_scene_autotype_builder.c",
         "scenes/flippass_scene_status.c",
