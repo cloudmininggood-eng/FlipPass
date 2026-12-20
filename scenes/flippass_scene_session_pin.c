@@ -79,11 +79,8 @@ static void flippass_session_pin_first_callback(void* context) {
         return;
     }
 
-    snprintf(
-        app->session_pin_pending,
-        sizeof(app->session_pin_pending),
-        "%s",
-        app->text_buffer);
+    memcpy(
+        app->session_pin_pending, app->text_buffer, strlen(app->text_buffer) + 1U);
     flippass_clear_text_buffer(app);
     scene_manager_set_scene_state(
         app->scene_manager, FlipPassScene_SessionPin, FlipPassSessionPinStateConfirm);
