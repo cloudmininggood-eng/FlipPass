@@ -376,6 +376,7 @@ static void flippass_file_browser_prepare_config(App* app) {
     app->editor_autotype_gap_ms = app->autotype_gap_ms;
     app->editor_otp_time_zone_minutes = app->otp_time_zone_minutes;
     app->editor_always_allow_ext = app->always_allow_ext;
+    app->editor_hardware_aes_kdf_enabled = app->hardware_aes_kdf_enabled;
     app->editor_keyboard_layout_index = 0U;
     app->editor_keyboard_layout_use_alt = app->keyboard_layout_path == NULL ||
                                           furi_string_empty(app->keyboard_layout_path);

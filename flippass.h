@@ -384,6 +384,7 @@ typedef struct {
     bool keyboard_layout_configured; /**< True once FlipPass owns a persisted layout choice. */
     int16_t otp_time_zone_minutes; /**< Global UTC correction, in minutes, applied to TIMEOTP. */
     bool always_allow_ext; /**< True when RAM-first unlock may promote to /ext without a prompt. */
+    bool hardware_aes_kdf_enabled; /**< Global AES-KDF hardware acceleration; stored outside KDBX files. */
     TextInput* text_input; /**< Pointer to the TextInput instance. */
     char text_buffer[TEXT_BUFFER_SIZE]; /**< Buffer for text input. */
     char password_header[FLIPPASS_PASSWORD_HEADER_SIZE]; /**< Persistent password-entry header text. */
@@ -442,6 +443,7 @@ typedef struct {
     uint8_t editor_icon_id; /**< Draft entry/group IconID; occupies existing padding. */
     uint16_t editor_idle_exit_minutes; /**< Draft global inactivity-exit timeout. */
     bool editor_always_allow_ext; /**< Draft global /ext promotion approval. */
+    bool editor_hardware_aes_kdf_enabled; /**< Draft global hardware AES-KDF setting. */
     bool editor_icon_picker_pinned; /**< Borrowed-browser callback owner; uses padding. */
     uint32_t editor_keyboard_layout_index; /**< Draft keyboard-layout item index. */
     bool editor_keyboard_layout_use_alt; /**< Draft keyboard layout uses Alt+NumPad. */
@@ -613,6 +615,7 @@ typedef struct App {
             uint16_t autotype_gap_ms;
             int16_t otp_time_zone_minutes;
             bool always_allow_ext;
+            bool hardware_aes_kdf_enabled;
             TextInput* text_input;
             char text_buffer[TEXT_BUFFER_SIZE];
             char password_header[FLIPPASS_PASSWORD_HEADER_SIZE];
@@ -664,6 +667,7 @@ typedef struct App {
             uint16_t editor_idle_exit_minutes;
             uint16_t editor_autotype_gap_ms;
             bool editor_always_allow_ext;
+            bool editor_hardware_aes_kdf_enabled;
             bool editor_icon_picker_pinned;
             uint32_t editor_keyboard_layout_index;
             bool editor_keyboard_layout_use_alt;

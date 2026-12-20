@@ -1,5 +1,9 @@
 # Hardware-accelerated AES-KDF
 
+## Global setting
+
+Hardware acceleration is controlled from **File Explorer > Menu > Config > Hardware AES**. This is a device-wide FlipPass preference stored in `apps_data/flippass/flippass.conf`, not in any `.kdbx` database, and it applies to every database opened by the app. It defaults to **On** to preserve the current accelerated behavior. Set it to **No** to skip the AES peripheral and its parity probe and run the unchanged software AES-KDF implementation. The choice only affects unlocks that actually perform AES-KDF; a valid cached transformed key can skip KDF derivation entirely.
+
 FlipPass uses the STM32WB55 AES peripheral through Flipper's public
 `furi_hal_crypto_load_key()`, `furi_hal_crypto_encrypt()`, and
 `furi_hal_crypto_unload_key()` APIs when opening a database that uses the

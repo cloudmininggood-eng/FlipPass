@@ -2373,6 +2373,11 @@ void flippass_save_settings(App* app) {
             const bool always_allow_ext = app->always_allow_ext;
             flipper_format_write_bool(file, "always_allow_ext", &always_allow_ext, 1U);
         }
+        {
+            const bool hardware_aes_kdf_enabled = app->hardware_aes_kdf_enabled;
+            flipper_format_write_bool(
+                file, "hardware_aes_kdf_enabled", &hardware_aes_kdf_enabled, 1U);
+        }
         snprintf(
             idle_lock_text, sizeof(idle_lock_text), "%u", (unsigned int)app->idle_lock_minutes);
         flipper_format_write_string_cstr(file, "idle_lock_minutes", idle_lock_text);
@@ -2441,6 +2446,7 @@ static void flippass_load_settings(App* app) {
     furi_string_reset(app->keyboard_layout_path);
     app->otp_time_zone_minutes = 0;
     app->always_allow_ext = false;
+    app->hardware_aes_kdf_enabled = true;
     app->idle_lock_minutes = FLIPPASS_DEFAULT_IDLE_LOCK_MINUTES;
     app->idle_unlock_attempts = FLIPPASS_DEFAULT_IDLE_UNLOCK_ATTEMPTS;
     app->idle_exit_minutes = FLIPPASS_DEFAULT_IDLE_EXIT_MINUTES;
@@ -2564,6 +2570,10 @@ static void flippass_load_settings(App* app) {
 
         flipper_format_rewind(file);
         flipper_format_read_bool(file, "always_allow_ext", &app->always_allow_ext, 1U);
+
+        flipper_format_rewind(file);
+        flipper_format_read_bool(
+            file, "hardware_aes_kdf_enabled", &app->hardware_aes_kdf_enabled, 1U);
 
         flipper_format_rewind(file);
         if(flipper_format_read_string(file, "idle_lock_minutes", idle_lock) &&
@@ -2752,6 +2762,7 @@ static App* flippass_app_alloc(const char* args) {
     app->otp_time_zone_minutes = 0;
     app->autotype_gap_ms = FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS;
     app->always_allow_ext = false;
+    app->hardware_aes_kdf_enabled = true;
 
     app->text_input = NULL;
 
@@ -2847,6 +2858,7 @@ static App* flippass_app_alloc(const char* args) {
     app->editor_idle_unlock_attempts = FLIPPASS_DEFAULT_IDLE_UNLOCK_ATTEMPTS;
     app->editor_idle_exit_minutes = FLIPPASS_DEFAULT_IDLE_EXIT_MINUTES;
     app->editor_always_allow_ext = false;
+    app->editor_hardware_aes_kdf_enabled = true;
     app->editor_keyboard_layout_index = 0U;
     app->editor_keyboard_layout_use_alt = true;
     app->editor_keyboard_layout_available = false;

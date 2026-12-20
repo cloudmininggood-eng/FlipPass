@@ -76,7 +76,7 @@ static bool
 }
 
 static bool fp_open_acquire_run(
-    const FlipPassOpenAcquireRequestV1* request,
+    const FlipPassOpenAcquireRequestV2* request,
     const FlipPassOpenAcquireHostApiV1* host_api,
     KDBXOpenProfile* out_profile,
     FuriString* error) {
@@ -101,6 +101,7 @@ static bool fp_open_acquire_run(
             error, "Not enough RAM is available to start unlocking this database.");
         return false;
     }
+    kdbx_parser_set_hardware_aes_kdf_enabled(ctx.parser, request->hardware_aes_kdf_enabled);
 
     fp_open_acquire_progress(&ctx, "Reading Header", "", 3U);
     if(!kdbx_parser_process_file(ctx.parser, request->file_path)) {
@@ -237,7 +238,7 @@ cleanup:
     return false;
 }
 
-static const FlipPassOpenAcquirePluginV1 flippass_open_acquire_plugin = {
+static const FlipPassOpenAcquirePluginV2 flippass_open_acquire_plugin = {
     .api_version = FLIPPASS_OPEN_ACQUIRE_PLUGIN_API_VERSION,
     .run = fp_open_acquire_run,
 };
