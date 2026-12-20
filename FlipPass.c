@@ -592,8 +592,6 @@ void flippass_session_clear_credentials(App* app) {
     app->database_save_kdf_rounds = 0U;
     app->database_save_key_ready = false;
     app->database_save_transformed_key_ready = false;
-    memzero(app->session_pin_mac, sizeof(app->session_pin_mac));
-    app->session_pin_ready = false;
 }
 
 bool flippass_session_store_save_material(
@@ -778,75 +776,175 @@ static bool flippass_session_pin_is_valid(const char* pin) {
     return true;
 }
 
-static bool flippass_session_pin_calculate_mac(
-    App* app,
-    const char* pin,
-    uint8_t out_mac[FLIPPASS_SECURE_VALUE_MAC_SIZE]) {
-    uint8_t session_key[FLIPPASS_SESSION_SECRET_SIZE];
-    static const uint8_t label[] = FLIPPASS_SESSION_PIN_LABEL;
-    const FlipPassCryptoChunk chunks[] = {
-        {.data = label, .size = sizeof(label) - 1U},
-        {.data = (const uint8_t*)pin, .size = pin != NULL ? strlen(pin) : 0U},
-    };
-    bool ok = false;
-
-    furi_assert(app);
-    furi_assert(out_mac);
-    memzero(session_key, sizeof(session_key));
-    memzero(out_mac, FLIPPASS_SECURE_VALUE_MAC_SIZE);
-
-    if(!flippass_session_pin_is_valid(pin) || !app->database_save_key_ready) {
+static bool flippass_session_pin_metadata_is_valid(const char* metadata, size_t metadata_size) {
+    if(metadata == NULL || metadata_size != (FLIPPASS_SESSION_PIN_METADATA_SIZE - 1U) ||
+       memcmp(metadata, FLIPPASS_SESSION_PIN_METADATA_VERSION, 2U) != 0) {
         return false;
     }
 
-    if(!flippass_session_unwrap_key(app->session_key_iv, app->session_key_cipher, session_key)) {
-        goto cleanup;
+    for(size_t index = 2U; index < metadata_size; index++) {
+        const char ch = metadata[index];
+        if(!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') ||
+             (ch >= 'A' && ch <= 'F'))) {
+            return false;
+        }
     }
 
-    ok = flippass_crypto_hmac_sha256_chunks(
-        session_key, sizeof(session_key), chunks, COUNT_OF(chunks), out_mac);
+    return true;
+}
 
-cleanup:
-    memzero(session_key, sizeof(session_key));
-    if(!ok) {
-        memzero(out_mac, FLIPPASS_SECURE_VALUE_MAC_SIZE);
+static char flippass_session_pin_hex_digit(uint8_t value) {
+    return (value < 10U) ? (char)('0' + value) : (char)('a' + value - 10U);
+}
+
+static void flippass_session_pin_hex_encode(
+    const uint8_t* data,
+    size_t data_size,
+    char* out) {
+    furi_assert(data);
+    furi_assert(out);
+
+    for(size_t index = 0U; index < data_size; index++) {
+        out[index * 2U] = flippass_session_pin_hex_digit((uint8_t)(data[index] >> 4U));
+        out[index * 2U + 1U] = flippass_session_pin_hex_digit((uint8_t)(data[index] & 0x0FU));
     }
-    return ok;
+}
+
+static uint8_t flippass_session_pin_hex_value(char ch, bool* valid) {
+    if(ch >= '0' && ch <= '9') return (uint8_t)(ch - '0');
+    if(ch >= 'a' && ch <= 'f') return (uint8_t)(ch - 'a' + 10);
+    if(ch >= 'A' && ch <= 'F') return (uint8_t)(ch - 'A' + 10);
+    *valid = false;
+    return 0U;
+}
+
+static bool flippass_session_pin_hex_decode(
+    const char* text,
+    size_t byte_count,
+    uint8_t* out) {
+    bool valid = true;
+
+    if(text == NULL || out == NULL) {
+        return false;
+    }
+
+    for(size_t index = 0U; index < byte_count; index++) {
+        const uint8_t high = flippass_session_pin_hex_value(text[index * 2U], &valid);
+        const uint8_t low = flippass_session_pin_hex_value(text[index * 2U + 1U], &valid);
+        out[index] = (uint8_t)((high << 4U) | low);
+    }
+
+    return valid;
+}
+
+static bool flippass_session_pin_calculate_digest(
+    const char* pin,
+    const uint8_t salt[FLIPPASS_SESSION_PIN_SALT_SIZE],
+    uint8_t out_digest[FLIPPASS_SESSION_PIN_DIGEST_SIZE]) {
+    static const uint8_t label[] = "FlipPass KDBX session PIN verifier v1";
+    const FlipPassCryptoChunk chunks[] = {
+        {.data = label, .size = sizeof(label) - 1U},
+        {.data = salt, .size = FLIPPASS_SESSION_PIN_SALT_SIZE},
+        {.data = (const uint8_t*)pin, .size = pin != NULL ? strlen(pin) : 0U},
+    };
+
+    furi_assert(salt);
+    furi_assert(out_digest);
+    memzero(out_digest, FLIPPASS_SESSION_PIN_DIGEST_SIZE);
+
+    return flippass_session_pin_is_valid(pin) &&
+           flippass_crypto_sha256_chunks(chunks, COUNT_OF(chunks), out_digest);
+}
+
+void flippass_session_load_pin_metadata(App* app, const char* metadata, size_t metadata_size) {
+    furi_assert(app);
+
+    memzero(app->session_pin_metadata, sizeof(app->session_pin_metadata));
+    app->session_pin_ready = false;
+    if(!flippass_session_pin_metadata_is_valid(metadata, metadata_size)) {
+        return;
+    }
+
+    memcpy(app->session_pin_metadata, metadata, metadata_size);
+    app->session_pin_metadata[metadata_size] = '\0';
+    app->session_pin_ready = true;
 }
 
 bool flippass_session_store_pin(App* app, const char* pin) {
-    uint8_t mac[FLIPPASS_SECURE_VALUE_MAC_SIZE];
+    uint8_t salt[FLIPPASS_SESSION_PIN_SALT_SIZE];
+    uint8_t digest[FLIPPASS_SESSION_PIN_DIGEST_SIZE];
     bool ok = false;
 
     furi_assert(app);
-    memzero(mac, sizeof(mac));
-    memzero(app->session_pin_mac, sizeof(app->session_pin_mac));
+    memzero(salt, sizeof(salt));
+    memzero(digest, sizeof(digest));
+    memzero(app->session_pin_metadata, sizeof(app->session_pin_metadata));
     app->session_pin_ready = false;
 
-    if(flippass_session_pin_calculate_mac(app, pin, mac)) {
-        memcpy(app->session_pin_mac, mac, sizeof(app->session_pin_mac));
-        app->session_pin_ready = true;
-        ok = true;
+    if(!flippass_session_pin_is_valid(pin)) {
+        goto cleanup;
     }
 
-    memzero(mac, sizeof(mac));
+    furi_hal_random_fill_buf(salt, sizeof(salt));
+    if(!flippass_session_pin_calculate_digest(pin, salt, digest)) {
+        goto cleanup;
+    }
+
+    memcpy(
+        app->session_pin_metadata,
+        FLIPPASS_SESSION_PIN_METADATA_VERSION,
+        sizeof(FLIPPASS_SESSION_PIN_METADATA_VERSION) - 1U);
+    flippass_session_pin_hex_encode(salt, sizeof(salt), app->session_pin_metadata + 2U);
+    flippass_session_pin_hex_encode(
+        digest,
+        sizeof(digest),
+        app->session_pin_metadata + 2U + (sizeof(salt) * 2U));
+    app->session_pin_metadata[FLIPPASS_SESSION_PIN_METADATA_SIZE - 1U] = '\0';
+    app->session_pin_ready = true;
+    app->database_dirty = true;
+    ok = true;
+
+cleanup:
+    if(!ok) {
+        memzero(app->session_pin_metadata, sizeof(app->session_pin_metadata));
+        app->session_pin_ready = false;
+    }
+    memzero(salt, sizeof(salt));
+    memzero(digest, sizeof(digest));
     return ok;
 }
 
 bool flippass_session_verify_pin(App* app, const char* pin) {
-    uint8_t candidate[FLIPPASS_SECURE_VALUE_MAC_SIZE];
+    uint8_t salt[FLIPPASS_SESSION_PIN_SALT_SIZE];
+    uint8_t expected[FLIPPASS_SESSION_PIN_DIGEST_SIZE];
+    uint8_t actual[FLIPPASS_SESSION_PIN_DIGEST_SIZE];
     bool ok = false;
 
     furi_assert(app);
-    memzero(candidate, sizeof(candidate));
+    memzero(salt, sizeof(salt));
+    memzero(expected, sizeof(expected));
+    memzero(actual, sizeof(actual));
 
-    if(app->session_pin_ready &&
-       flippass_session_pin_calculate_mac(app, pin, candidate)) {
-        ok = flippass_constant_time_equal(
-            candidate, app->session_pin_mac, sizeof(app->session_pin_mac));
+    if(!app->session_pin_ready || !flippass_session_pin_is_valid(pin) ||
+       !flippass_session_pin_metadata_is_valid(
+           app->session_pin_metadata, sizeof(app->session_pin_metadata) - 1U)) {
+        goto cleanup;
     }
 
-    memzero(candidate, sizeof(candidate));
+    if(!flippass_session_pin_hex_decode(
+           app->session_pin_metadata + 2U, sizeof(salt), salt) ||
+       !flippass_session_pin_hex_decode(
+           app->session_pin_metadata + 2U + (sizeof(salt) * 2U), sizeof(expected), expected) ||
+       !flippass_session_pin_calculate_digest(pin, salt, actual)) {
+        goto cleanup;
+    }
+
+    ok = flippass_constant_time_equal(actual, expected, sizeof(actual));
+
+cleanup:
+    memzero(salt, sizeof(salt));
+    memzero(expected, sizeof(expected));
+    memzero(actual, sizeof(actual));
     return ok;
 }
 
@@ -2279,6 +2377,8 @@ void flippass_reset_database(App* app) {
     flippass_session_clear_credentials(app);
     app->idle_lock_active = false;
     app->idle_lock_failed_attempts = 0U;
+    memzero(app->session_pin_metadata, sizeof(app->session_pin_metadata));
+    app->session_pin_ready = false;
     app->session_pin_prompt_skipped = false;
     memzero(app->session_pin_pending, sizeof(app->session_pin_pending));
     app->browser_selected_index = 0;
