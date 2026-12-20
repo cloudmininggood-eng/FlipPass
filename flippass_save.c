@@ -1305,6 +1305,7 @@ bool flippass_save_host_execute(
             .api_version = FLIPPASS_SAVE_SERIAL_PLUGIN_API_VERSION,
             .root_group = app->root_group,
             .database_name = database_name,
+            .session_pin_metadata = app->session_pin_ready ? app->session_pin_metadata : NULL,
         };
         const bool serial_ok = serial_plugin->run(&serial_request, &serial_host_api, error);
         FLIPPASS_PROBE_TERMINAL_LOG_EVENT(
