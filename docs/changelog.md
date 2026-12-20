@@ -1,5 +1,7 @@
 v3.1:
 
+- Optional 6-12 digit session PIN for the in-app lock; master password remains required after app restart.
+
 - Parametric execution now uses the "KDF Cache" whenever possible.
 - The interpretation of nested tags in Auto-Type
 
