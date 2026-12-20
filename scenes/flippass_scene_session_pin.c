@@ -103,8 +103,8 @@ static void flippass_session_pin_finish(App* app, bool success) {
     if(success) {
         flippass_scene_status_show(
             app,
-            "Session PIN Set",
-            "PIN lasts only until FlipPass closes. Restart still needs the master password.",
+            "Session PIN Saved",
+            "PIN is saved in this encrypted database. The master password is still needed after restart.",
             FlipPassScene_DbEntries);
         scene_manager_next_scene(app->scene_manager, FlipPassScene_Status);
     }
@@ -125,16 +125,35 @@ static void flippass_session_pin_confirm_callback(void* context) {
         return;
     }
 
+    const bool was_dirty = app->database_dirty;
     const bool stored = flippass_session_store_pin(app, app->session_pin_pending);
-    flippass_session_pin_finish(app, stored);
-    if(!stored) {
+    FuriString* error = furi_string_alloc();
+    bool saved = false;
+
+    if(stored) {
+        if(app->file_path != NULL && !furi_string_empty(app->file_path)) {
+            saved = flippass_save_current_database(
+                app, furi_string_get_cstr(app->file_path), NULL, error);
+        } else {
+            furi_string_set_str(error, "The current database path is unavailable.");
+        }
+    }
+
+    if(!saved && stored) {
+        flippass_session_load_pin_metadata(app, NULL, 0U);
+        app->database_dirty = was_dirty;
+    }
+
+    flippass_session_pin_finish(app, saved);
+    if(!saved) {
+        const char* detail = !furi_string_empty(error) ?
+                                 furi_string_get_cstr(error) :
+                                 "The PIN could not be saved. The database master password still works.";
         flippass_scene_status_show(
-            app,
-            "PIN Setup Failed",
-            "The session PIN could not be initialized. The master password still works.",
-            FlipPassScene_DbEntries);
+            app, "PIN Save Failed", detail, FlipPassScene_DbEntries);
         scene_manager_next_scene(app->scene_manager, FlipPassScene_Status);
     }
+    furi_string_free(error);
 }
 
 void flippass_scene_session_pin_on_enter(void* context) {
