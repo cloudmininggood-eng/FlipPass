@@ -40,6 +40,7 @@
 #define FLIPPASS_SESSION_CREDENTIAL_SEED            "FlipPass session credential v1"
 #define FLIPPASS_SESSION_SAVE_KEY_LABEL             "database_save_key"
 #define FLIPPASS_SESSION_SAVE_TRANSFORMED_KEY_LABEL "database_save_transformed_key"
+#define FLIPPASS_SESSION_PIN_LABEL "FlipPass session PIN v1"
 #define FLIPPASS_DERIVATION_CACHE_SEED              "FlipPass derivation cache v1"
 #define FLIPPASS_DERIVATION_CACHE_KEY_PREFIX        "derivation_cache"
 #define FLIPPASS_DERIVATION_CACHE_VALUE_LABEL       "derivation_cache_value"
@@ -591,6 +592,8 @@ void flippass_session_clear_credentials(App* app) {
     app->database_save_kdf_rounds = 0U;
     app->database_save_key_ready = false;
     app->database_save_transformed_key_ready = false;
+    memzero(app->session_pin_mac, sizeof(app->session_pin_mac));
+    app->session_pin_ready = false;
 }
 
 bool flippass_session_store_save_material(
@@ -752,6 +755,98 @@ bool flippass_session_verify_password(App* app, const char* password) {
 
     memzero(expected_key, sizeof(expected_key));
     memzero(stored_key, sizeof(stored_key));
+    return ok;
+}
+
+static bool flippass_session_pin_is_valid(const char* pin) {
+    if(pin == NULL) {
+        return false;
+    }
+
+    const size_t pin_len = strlen(pin);
+    if(pin_len < FLIPPASS_SESSION_PIN_MIN_LENGTH ||
+       pin_len > FLIPPASS_SESSION_PIN_MAX_LENGTH) {
+        return false;
+    }
+
+    for(size_t index = 0U; index < pin_len; index++) {
+        if(pin[index] < '0' || pin[index] > '9') {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool flippass_session_pin_calculate_mac(
+    App* app,
+    const char* pin,
+    uint8_t out_mac[FLIPPASS_SECURE_VALUE_MAC_SIZE]) {
+    uint8_t session_key[FLIPPASS_SESSION_SECRET_SIZE];
+    static const uint8_t label[] = FLIPPASS_SESSION_PIN_LABEL;
+    const FlipPassCryptoChunk chunks[] = {
+        {.data = label, .size = sizeof(label) - 1U},
+        {.data = (const uint8_t*)pin, .size = pin != NULL ? strlen(pin) : 0U},
+    };
+    bool ok = false;
+
+    furi_assert(app);
+    furi_assert(out_mac);
+    memzero(session_key, sizeof(session_key));
+    memzero(out_mac, FLIPPASS_SECURE_VALUE_MAC_SIZE);
+
+    if(!flippass_session_pin_is_valid(pin) || !app->database_save_key_ready) {
+        return false;
+    }
+
+    if(!flippass_session_unwrap_key(app->session_key_iv, app->session_key_cipher, session_key)) {
+        goto cleanup;
+    }
+
+    ok = flippass_crypto_hmac_sha256_chunks(
+        session_key, sizeof(session_key), chunks, COUNT_OF(chunks), out_mac);
+
+cleanup:
+    memzero(session_key, sizeof(session_key));
+    if(!ok) {
+        memzero(out_mac, FLIPPASS_SECURE_VALUE_MAC_SIZE);
+    }
+    return ok;
+}
+
+bool flippass_session_store_pin(App* app, const char* pin) {
+    uint8_t mac[FLIPPASS_SECURE_VALUE_MAC_SIZE];
+    bool ok = false;
+
+    furi_assert(app);
+    memzero(mac, sizeof(mac));
+    memzero(app->session_pin_mac, sizeof(app->session_pin_mac));
+    app->session_pin_ready = false;
+
+    if(flippass_session_pin_calculate_mac(app, pin, mac)) {
+        memcpy(app->session_pin_mac, mac, sizeof(app->session_pin_mac));
+        app->session_pin_ready = true;
+        ok = true;
+    }
+
+    memzero(mac, sizeof(mac));
+    return ok;
+}
+
+bool flippass_session_verify_pin(App* app, const char* pin) {
+    uint8_t candidate[FLIPPASS_SECURE_VALUE_MAC_SIZE];
+    bool ok = false;
+
+    furi_assert(app);
+    memzero(candidate, sizeof(candidate));
+
+    if(app->session_pin_ready &&
+       flippass_session_pin_calculate_mac(app, pin, candidate)) {
+        ok = flippass_constant_time_equal(
+            candidate, app->session_pin_mac, sizeof(app->session_pin_mac));
+    }
+
+    memzero(candidate, sizeof(candidate));
     return ok;
 }
 
@@ -2184,6 +2279,8 @@ void flippass_reset_database(App* app) {
     flippass_session_clear_credentials(app);
     app->idle_lock_active = false;
     app->idle_lock_failed_attempts = 0U;
+    app->session_pin_prompt_skipped = false;
+    memzero(app->session_pin_pending, sizeof(app->session_pin_pending));
     app->browser_selected_index = 0;
     app->action_selected_index = 0;
     app->other_field_selected_index = 0;
