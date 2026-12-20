@@ -1,5 +1,6 @@
 #include "flippass_open_model_plugin.h"
 #include "../flippass_build_config.h"
+#include "../flippass_session_pin_metadata.h"
 
 #include "../kdbx/kdbx_protected.h"
 #include "../kdbx/xml_parser.h"
