@@ -42,7 +42,7 @@ FlipPass is the Flipper Zero implementation of the KeePass password manager; it 
 - The password generator includes Full Safe and Alnum Safe presets that omit lookalikes such as O/o, 0, I/l, and 1.
 - Due to RAM requirements and limitations, the application may not function during decompression or saving if the qFlipper application is connected simultaneously.
 - Depending on the number and size of database entries, you may need to use an encrypted binary file in flash memory to store the entry model. This will be explicitly requested.
-- In File Explorer > Menu > Config: You can configure auto-lock and closes times, as well as attempts to unlock before deleting the active session and pre-authorized use of the encrypted flash session (/ext)
+- In File Explorer > Menu > Config: You can configure auto-lock and close times, unlock-attempt limits, pre-authorized encrypted session storage on /ext, and the global Hardware AES-KDF acceleration preference (stored outside databases).
 - It is highly recommended to use uncompressed databases
 - An effort of 10k AES-KDF iterations is approximately one and a half seconds of processing time on the Flipper. By default, KeePass offers 600k iterations. Although the Flipper has been tested with 2500k iterations, it is the user's responsibility to decide the effort and time invested.
 - The screenshots use demo data only.

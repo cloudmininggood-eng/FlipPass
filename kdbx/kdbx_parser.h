@@ -39,6 +39,7 @@ void kdbx_parser_set_kdf_progress_callback(
     KDBXParser* parser,
     KDBXParserKdfProgressCallback callback,
     void* context);
+void kdbx_parser_set_hardware_aes_kdf_enabled(KDBXParser* parser, bool enabled);
 bool kdbx_parser_get_aes_kdf_rounds(const KDBXParser* parser, uint64_t* out_rounds);
 bool kdbx_parser_get_aes_kdf_salt(
     const KDBXParser* parser,

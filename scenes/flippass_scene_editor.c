@@ -106,6 +106,7 @@ static void flippass_editor_clear_context(App* app) {
     app->editor_idle_exit_minutes = app->idle_exit_minutes;
     app->editor_autotype_gap_ms = app->autotype_gap_ms;
     app->editor_always_allow_ext = app->always_allow_ext;
+    app->editor_hardware_aes_kdf_enabled = app->hardware_aes_kdf_enabled;
     app->editor_keyboard_layout_index = 0U;
     app->editor_keyboard_layout_use_alt = true;
     app->editor_keyboard_layout_available = false;
@@ -292,7 +293,7 @@ static uint32_t flippass_editor_commit_index(const App* app) {
     case FlipPassEditorModeEditCustomField:
         return 3U;
     case FlipPassEditorModeGlobalConfig:
-        return 7U;
+        return 8U;
     case FlipPassEditorModeNone:
     default:
         return 0U;
@@ -736,6 +737,14 @@ static void flippass_editor_config_allow_ext_change_callback(VariableItem* item)
     variable_item_set_current_value_text(item, app->editor_always_allow_ext ? "Yes" : "No");
 }
 
+static void flippass_editor_config_hardware_aes_change_callback(VariableItem* item) {
+    App* app = variable_item_get_context(item);
+    const uint8_t index = variable_item_get_current_value_index(item);
+
+    app->editor_hardware_aes_kdf_enabled = index != 0U;
+    variable_item_set_current_value_text(item, app->editor_hardware_aes_kdf_enabled ? "Yes" : "No");
+}
+
 static const char* flippass_editor_config_layout_get_current_path(void* host_context) {
     App* app = host_context;
     if(app == NULL || app->editor_keyboard_layout_use_alt ||
@@ -933,6 +942,15 @@ static void flippass_editor_add_config_items(App* app) {
     variable_item_set_current_value_index(
         item, flippass_editor_autotype_gap_to_index(app->editor_autotype_gap_ms));
     flippass_editor_config_autotype_gap_change_callback(item);
+
+    item = variable_item_list_add(
+        app->variable_item_list,
+        "Hardware AES",
+        2U,
+        flippass_editor_config_hardware_aes_change_callback,
+        app);
+    variable_item_set_current_value_index(item, app->editor_hardware_aes_kdf_enabled ? 1U : 0U);
+    flippass_editor_config_hardware_aes_change_callback(item);
     furi_string_free(error);
 }
 
@@ -1837,6 +1855,7 @@ static bool flippass_editor_execute_global_config_commit(App* app) {
     app->autotype_gap_ms = app->editor_autotype_gap_ms;
     app->otp_time_zone_minutes = app->editor_otp_time_zone_minutes;
     app->always_allow_ext = app->editor_always_allow_ext;
+    app->hardware_aes_kdf_enabled = app->editor_hardware_aes_kdf_enabled;
 
     if(app->editor_keyboard_layout_available) {
         if(app->editor_keyboard_layout_use_alt || app->editor_keyboard_layout_path[0] == '\0') {

@@ -10,14 +10,15 @@ extern "C" {
 #endif
 
 #define FLIPPASS_OPEN_ACQUIRE_PLUGIN_APP_ID "flippass_open_acquire"
-#define FLIPPASS_OPEN_ACQUIRE_PLUGIN_API_VERSION 1u
+#define FLIPPASS_OPEN_ACQUIRE_PLUGIN_API_VERSION 2u
 #define FLIPPASS_OPEN_ACQUIRE_HOST_API_VERSION   3u
 
 typedef struct {
     uint32_t api_version;
     const char* file_path;
     const char* password;
-} FlipPassOpenAcquireRequestV1;
+    bool hardware_aes_kdf_enabled;
+} FlipPassOpenAcquireRequestV2;
 
 typedef struct {
     uint32_t api_version;
@@ -39,11 +40,11 @@ typedef struct {
 typedef struct {
     uint32_t api_version;
     bool (*run)(
-        const FlipPassOpenAcquireRequestV1* request,
+        const FlipPassOpenAcquireRequestV2* request,
         const FlipPassOpenAcquireHostApiV1* host_api,
         KDBXOpenProfile* out_profile,
         FuriString* error);
-} FlipPassOpenAcquirePluginV1;
+} FlipPassOpenAcquirePluginV2;
 
 const FlipperAppPluginDescriptor* flippass_open_acquire_plugin_ep(void);
 

@@ -125,7 +125,7 @@ static size_t flippass_open_theoretical_session_bytes(void) {
 }
 
 static size_t flippass_open_theoretical_acquire_bytes(void) {
-    return flippass_open_theoretical_session_bytes() + sizeof(FlipPassOpenAcquireRequestV1) +
+    return flippass_open_theoretical_session_bytes() + sizeof(FlipPassOpenAcquireRequestV2) +
            sizeof(FlipPassOpenAcquireHostApiV1) + sizeof(KDBXOpenProfile);
 }
 
@@ -3009,7 +3009,7 @@ static bool flippass_open_builder_finish_session(
     return true;
 }
 
-static const FlipPassOpenAcquirePluginV1*
+static const FlipPassOpenAcquirePluginV2*
     flippass_open_acquire_plugin_get(App* app, FuriString* error) {
     const FlipperAppPluginDescriptor* descriptor = flippass_module_ensure(
         app,
@@ -3200,7 +3200,7 @@ static bool flippass_open_run_inflate_stage(
 bool flippass_open_host_execute(App* app, FuriString* error) {
     FlipPassOpenSession* session = NULL;
     FuriString* load_error = NULL;
-    const FlipPassOpenAcquirePluginV1* acquire_plugin = NULL;
+    const FlipPassOpenAcquirePluginV2* acquire_plugin = NULL;
     const FlipPassOpenStreamPluginV1* stream_plugin = NULL;
     const FlipPassOpenModelPluginV1* model_plugin = NULL;
     FlipPassOpenStreamResultV2 stream_result = {
@@ -3279,10 +3279,11 @@ bool flippass_open_host_execute(App* app, FuriString* error) {
     FLIPPASS_MEMORY_LOG(app, "open_after_reset", flippass_open_theoretical_session_bytes());
 
     {
-        const FlipPassOpenAcquireRequestV1 acquire_request = {
+        const FlipPassOpenAcquireRequestV2 acquire_request = {
             .api_version = FLIPPASS_OPEN_ACQUIRE_PLUGIN_API_VERSION,
             .file_path = furi_string_get_cstr(app->file_path),
             .password = app->master_password,
+            .hardware_aes_kdf_enabled = app->hardware_aes_kdf_enabled,
         };
         static FlipPassOpenAcquireHostApiV1 acquire_host_api = {
             .api_version = FLIPPASS_OPEN_ACQUIRE_HOST_API_VERSION,
