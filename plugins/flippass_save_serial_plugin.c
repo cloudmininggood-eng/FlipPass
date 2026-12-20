@@ -321,7 +321,15 @@ static bool fpser_emit_meta(
                "<HistoryMaxItems>10</HistoryMaxItems><HistoryMaxSize>6291456</HistoryMaxSize>"
                "<SettingsChanged>") &&
            fpser_emit_cstr(cb, cbctx, ctx->now_base64) &&
-           fpser_emit_cstr(cb, cbctx, "</SettingsChanged></Meta><Root>");
+           fpser_emit_cstr(cb, cbctx, "</SettingsChanged>") &&
+           ((ctx->request->session_pin_metadata == NULL ||
+             ctx->request->session_pin_metadata[0] == '\0') ||
+            (fpser_emit_cstr(cb, cbctx, "<CustomData><Item><Key>") &&
+             fpser_emit_xml_escaped(cb, cbctx, FLIPPASS_SESSION_PIN_METADATA_KEY) &&
+             fpser_emit_cstr(cb, cbctx, "</Key><Value>") &&
+             fpser_emit_xml_escaped(cb, cbctx, ctx->request->session_pin_metadata) &&
+             fpser_emit_cstr(cb, cbctx, "</Value></Item></CustomData>"))) &&
+           fpser_emit_cstr(cb, cbctx, "</Meta><Root>");
 }
 
 static bool fpser_emit_icon_id(FpSerialChunkCb cb, void* cbctx, uint8_t icon_id) {
