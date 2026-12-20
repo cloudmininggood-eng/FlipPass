@@ -8,6 +8,7 @@
 #pragma once
 
 #include "flippass_build_config.h"
+#include "flippass_session_pin_metadata.h"
 
 #include "scenes/flippass_scene.h"
 #include <flipper_format/flipper_format.h>
@@ -54,9 +55,6 @@
 #define FLIPPASS_DEFAULT_IDLE_LOCK_MINUTES      3U
 #define FLIPPASS_DEFAULT_IDLE_EXIT_MINUTES      15U
 #define FLIPPASS_DEFAULT_IDLE_UNLOCK_ATTEMPTS   5U
-#define FLIPPASS_SESSION_PIN_MIN_LENGTH         6U
-#define FLIPPASS_SESSION_PIN_MAX_LENGTH         12U
-#define FLIPPASS_SESSION_PIN_SIZE               (FLIPPASS_SESSION_PIN_MAX_LENGTH + 1U)
 #define FLIPPASS_AUTOTYPE_GAP_DEFAULT_MS          45U
 #define FLIPPASS_OTP_TIME_ZONE_MIN_MINUTES      (-12 * 60)
 #define FLIPPASS_OTP_TIME_ZONE_MAX_MINUTES      (14 * 60)
@@ -359,7 +357,7 @@ typedef struct {
         derivation_cache_kdf_rounds; /**< AES-KDF rounds paired with the persisted transformed-key cache. */
     bool database_save_key_ready; /**< True when the sealed database credential can be unwrapped. */
     bool database_save_transformed_key_ready; /**< True when a normal save can skip AES-KDF derivation. */
-    uint8_t session_pin_mac[FLIPPASS_SECURE_VALUE_MAC_SIZE]; /**< RAM-only verifier bound to this ephemeral session key. */
+    char session_pin_metadata[FLIPPASS_SESSION_PIN_METADATA_SIZE]; /**< Salted verifier persisted in encrypted KDBX Meta/CustomData. */
     bool session_pin_ready; /**< True only while a session PIN verifier exists in this app process. */
     bool derivation_cache_ready; /**< True when flippass.conf contains a persisted transformed-key cache. */
     bool derivation_cache_save_requested; /**< True when the user approved saving the current open derivation. */
@@ -595,7 +593,7 @@ typedef struct App {
             uint64_t derivation_cache_kdf_rounds;
             bool database_save_key_ready;
             bool database_save_transformed_key_ready;
-            uint8_t session_pin_mac[FLIPPASS_SECURE_VALUE_MAC_SIZE];
+            char session_pin_metadata[FLIPPASS_SESSION_PIN_METADATA_SIZE];
             bool session_pin_ready;
             bool derivation_cache_ready;
             bool derivation_cache_save_requested;
@@ -800,6 +798,7 @@ bool flippass_session_copy_save_transformed_key(
 bool flippass_session_verify_password(App* app, const char* password);
 bool flippass_session_store_pin(App* app, const char* pin);
 bool flippass_session_verify_pin(App* app, const char* pin);
+void flippass_session_load_pin_metadata(App* app, const char* metadata, size_t metadata_size);
 void flippass_derivation_cache_clear(App* app);
 bool flippass_derivation_cache_should_offer(const App* app);
 bool flippass_derivation_cache_try_read(
