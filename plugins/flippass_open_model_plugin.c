@@ -26,6 +26,8 @@ typedef enum {
     FlipPassOpenTextStateAutoTypeWindow,
     FlipPassOpenTextStateAutoTypeAssociationSequence,
     FlipPassOpenTextStateIconId,
+    FlipPassOpenTextStateMetaCustomDataKey,
+    FlipPassOpenTextStateMetaCustomDataValue,
 } FlipPassOpenTextState;
 
 typedef struct {
@@ -79,6 +81,12 @@ typedef struct {
     bool value_protected;
     bool deferred_stream_active;
     bool protected_discard_active;
+    bool in_meta_custom_data;
+    bool in_meta_custom_data_item;
+    bool session_pin_metadata_seen;
+    char meta_custom_data_key[64];
+    char session_pin_metadata[FLIPPASS_SESSION_PIN_METADATA_SIZE];
+    size_t session_pin_metadata_size;
     char parse_error[FLIPPASS_OPEN_ERROR_SIZE];
 } FlipPassOpenContext;
 
@@ -635,6 +643,28 @@ static void fp_open_start_element(void* context, const char* name, const char** 
         return;
     }
 
+    if(strcmp(name, "CustomData") == 0 && !ctx->in_group && !ctx->in_entry) {
+        ctx->in_meta_custom_data = true;
+        return;
+    }
+
+    if(strcmp(name, "Item") == 0 && ctx->in_meta_custom_data) {
+        ctx->in_meta_custom_data_item = true;
+        ctx->meta_custom_data_key[0] = '\0';
+        return;
+    }
+
+    if(strcmp(name, "Key") == 0 && ctx->in_meta_custom_data_item) {
+        fp_open_begin_text(ctx, FlipPassOpenTextStateMetaCustomDataKey);
+        return;
+    }
+
+    if(strcmp(name, "Value") == 0 && ctx->in_meta_custom_data_item &&
+       strcmp(ctx->meta_custom_data_key, FLIPPASS_SESSION_PIN_METADATA_KEY) == 0) {
+        fp_open_begin_text(ctx, FlipPassOpenTextStateMetaCustomDataValue);
+        return;
+    }
+
     if(strcmp(name, "Group") == 0) {
         if(ctx->group_count == 0U) {
             fp_open_log(ctx, "XML_FIRST_GROUP");
@@ -823,6 +853,48 @@ static void fp_open_end_element(void* context, const char* name) {
             ctx->protected_discard_active = false;
             fp_open_text_reset(&ctx->text_value);
         }
+        return;
+    }
+
+    if(strcmp(name, "Key") == 0 &&
+       ctx->text_state == FlipPassOpenTextStateMetaCustomDataKey) {
+        memset(ctx->meta_custom_data_key, 0, sizeof(ctx->meta_custom_data_key));
+        if(ctx->text_value.size < sizeof(ctx->meta_custom_data_key)) {
+            memcpy(
+                ctx->meta_custom_data_key,
+                fp_open_text_cstr(&ctx->text_value),
+                ctx->text_value.size);
+        }
+        fp_open_text_reset(&ctx->text_value);
+        ctx->text_state = FlipPassOpenTextStateNone;
+        return;
+    }
+
+    if(strcmp(name, "Value") == 0 &&
+       ctx->text_state == FlipPassOpenTextStateMetaCustomDataValue) {
+        memzero(ctx->session_pin_metadata, sizeof(ctx->session_pin_metadata));
+        ctx->session_pin_metadata_seen = true;
+        ctx->session_pin_metadata_size = 0U;
+        if(ctx->text_value.size < sizeof(ctx->session_pin_metadata)) {
+            memcpy(
+                ctx->session_pin_metadata,
+                fp_open_text_cstr(&ctx->text_value),
+                ctx->text_value.size);
+            ctx->session_pin_metadata_size = ctx->text_value.size;
+        }
+        fp_open_text_reset(&ctx->text_value);
+        ctx->text_state = FlipPassOpenTextStateNone;
+        return;
+    }
+
+    if(strcmp(name, "Item") == 0 && ctx->in_meta_custom_data_item) {
+        ctx->in_meta_custom_data_item = false;
+        ctx->meta_custom_data_key[0] = '\0';
+        return;
+    }
+
+    if(strcmp(name, "CustomData") == 0 && ctx->in_meta_custom_data) {
+        ctx->in_meta_custom_data = false;
         return;
     }
 
@@ -1306,6 +1378,17 @@ static bool
         return false;
     }
 
+    if(!builder_api->set_session_pin_metadata(
+           builder_api->context,
+           ctx->session_pin_metadata_seen ? ctx->session_pin_metadata : NULL,
+           ctx->session_pin_metadata_seen ? ctx->session_pin_metadata_size : 0U,
+           ctx->error)) {
+        if(furi_string_empty(ctx->error)) {
+            furi_string_set_str(ctx->error, "The database session PIN metadata could not be loaded.");
+        }
+        return false;
+    }
+
     if(!builder_api->finish_session(
            builder_api->context, ctx->group_count, ctx->entry_count, ctx->error)) {
         if(furi_string_empty(ctx->error)) {
@@ -1345,7 +1428,7 @@ static bool fp_open_model_run(
        builder_api->begin_streamed_value == NULL ||
        builder_api->write_streamed_value_chunk == NULL ||
        builder_api->commit_streamed_value == NULL || builder_api->abort_streamed_value == NULL ||
-       builder_api->finish_session == NULL) {
+       builder_api->set_session_pin_metadata == NULL || builder_api->finish_session == NULL) {
         furi_string_set_str(error, "Open model ABI is unavailable or incompatible.");
         return false;
     }
