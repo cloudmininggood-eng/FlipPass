@@ -24,7 +24,8 @@ round's second state block, so it submits `state0 XOR previous_state1`, then
 
 The implementation performs one 16-byte HAL encryption call per half-state
 block. The HAL lock is acquired once for the KDF and released on every exit
-path. Input and key words are converted to the byte order expected by the HAL.
+path. The legacy public load/encrypt API receives raw byte buffers; the separate
+byte-swapping helpers used by other HAL modes are deliberately not used here.
 
 ## Runtime safety gate and fallback
 
@@ -36,8 +37,9 @@ firmware / device.
 
 If key loading, block encryption, or the parity check fails, FlipPass restarts
 from the original composite key and performs the complete KDF with the existing
-software implementation. Cancellation and error exits unload the AES engine
-and clear temporary key material.
+software implementation. The firmware log reports whether hardware passed the
+parity check or whether software fallback was selected. Cancellation and error
+exits unload the AES engine and clear temporary key material.
 
 A host regression test also compares the CBC-compensated recurrence with
 independent software AES block encryption across several round counts,
