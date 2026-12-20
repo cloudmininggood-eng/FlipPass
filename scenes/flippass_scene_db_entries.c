@@ -953,6 +953,9 @@ static bool flippass_browser_finish_open(App* app, FuriString* error, bool opene
             FLIPPASS_BENCH_LOG(app, "BROWSER_RENDER_OK");
             view_dispatcher_switch_to_view(app->view_dispatcher, AppViewDbBrowser);
             FLIPPASS_BENCH_LOG(app, "DB_VIEW_READY");
+            if(!app->rpc_mode && !app->session_pin_ready && !app->session_pin_prompt_skipped) {
+                scene_manager_next_scene(app->scene_manager, FlipPassScene_SessionPin);
+            }
         }
     } else if(flippass_uncompressed_save_failed) {
         flippass_ui_ensure_widget(app);

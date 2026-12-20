@@ -12,7 +12,7 @@ FlipPass is the Flipper Zero implementation of the KeePass password manager; it 
 - Generates passwords directly from the TRNG via hardware.
 - Create and calculate HMAC-OTP and TIME-OTP configurations as KeePass. (In the editing/creation of an entry, in the OTP field)
 - Reuse the default KeePass AutoType sequence when an entry does not define a custom one.
-- It locks and eventually closes itself, at configurable intervals.
+- It locks and eventually closes itself, at configurable intervals. You can save an optional session PIN in each encrypted database; after an app restart, the master password opens the database and the saved PIN is reused for later session locks. See [docs/SESSION_PIN.md](docs/SESSION_PIN.md).
 - It stores the AES-KDF result in a lightly encrypted form (Password + Device Key) for frequent, quick reopenings. (Will be asked after several reopenings of the same KDBX; This can lead to greater vulnerability to brute-force attacks if the device is stolen.)
 
 ## Requirements

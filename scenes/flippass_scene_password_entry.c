@@ -287,7 +287,9 @@ static void flippass_scene_password_entry_callback(void* context) {
 static void flippass_scene_password_entry_idle_callback(void* context) {
     App* app = context;
 
-    if(flippass_session_verify_password(app, app->text_buffer)) {
+    const bool pin_ok = flippass_session_verify_pin(app, app->text_buffer);
+    const bool password_ok = flippass_session_verify_password(app, app->text_buffer);
+    if(pin_ok || password_ok) {
         app->idle_lock_active = false;
         app->idle_lock_failed_attempts = 0U;
         flippass_clear_text_buffer(app);
@@ -313,7 +315,7 @@ static void flippass_scene_password_entry_idle_callback(void* context) {
     }
 
     flippass_scene_status_show(
-        app, "Unlock Failed", "Wrong database password.", FlipPassScene_PasswordEntry);
+        app, "Unlock Failed", "Wrong PIN or database password.", FlipPassScene_PasswordEntry);
     scene_manager_next_scene(app->scene_manager, FlipPassScene_Status);
 }
 

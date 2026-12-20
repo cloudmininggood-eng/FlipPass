@@ -29,6 +29,7 @@ typedef enum {
     FlipPassScene_PasswordGenerator, /**< Configure generated password options. */
     FlipPassScene_Status, /**< The status and error scene. */
     FlipPassScene_AutotypeBuilder, /**< Build an AutoType sequence by selecting fields and keys. */
+    FlipPassScene_SessionPin, /**< Set a RAM-only PIN for this unlocked app session. */
 } FlipPassScene;
 
 extern const SceneManagerHandlers flippass_scene_handlers; /**< Scene manager handlers. */

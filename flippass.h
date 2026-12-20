@@ -8,6 +8,7 @@
 #pragma once
 
 #include "flippass_build_config.h"
+#include "flippass_session_pin_metadata.h"
 
 #include "scenes/flippass_scene.h"
 #include <flipper_format/flipper_format.h>
@@ -356,6 +357,8 @@ typedef struct {
         derivation_cache_kdf_rounds; /**< AES-KDF rounds paired with the persisted transformed-key cache. */
     bool database_save_key_ready; /**< True when the sealed database credential can be unwrapped. */
     bool database_save_transformed_key_ready; /**< True when a normal save can skip AES-KDF derivation. */
+    char session_pin_metadata[FLIPPASS_SESSION_PIN_METADATA_SIZE]; /**< Salted verifier persisted in encrypted KDBX Meta/CustomData. */
+    bool session_pin_ready; /**< True only while a session PIN verifier exists in this app process. */
     bool derivation_cache_ready; /**< True when flippass.conf contains a persisted transformed-key cache. */
     bool derivation_cache_save_requested; /**< True when the user approved saving the current open derivation. */
     bool derivation_cache_used; /**< True when the current open used the persisted transformed-key cache. */
@@ -391,6 +394,8 @@ typedef struct {
     bool open_header_gzip; /**< Validated header offers conversion before password input. */
     bool save_uncompressed_requested; /**< Save without compression after unlock, then browse. */
     char master_password[TEXT_BUFFER_SIZE]; /**< Buffer holding the active password input. */
+    char session_pin_pending[FLIPPASS_SESSION_PIN_SIZE]; /**< Temporary PIN confirmation; cleared after setup. */
+    bool session_pin_prompt_skipped; /**< Avoid repeating a skipped setup prompt until the database session resets. */
     FlipPassProgressView* progress_view; /**< Shared progress view for unlock and typing work. */
     FlipPassDbBrowserView* db_browser; /**< Custom browser view for database groups and entries. */
     VariableItemList* variable_item_list; /**< Shared form editor view. */
@@ -588,6 +593,8 @@ typedef struct App {
             uint64_t derivation_cache_kdf_rounds;
             bool database_save_key_ready;
             bool database_save_transformed_key_ready;
+            char session_pin_metadata[FLIPPASS_SESSION_PIN_METADATA_SIZE];
+            bool session_pin_ready;
             bool derivation_cache_ready;
             bool derivation_cache_save_requested;
             bool derivation_cache_used;
@@ -622,6 +629,8 @@ typedef struct App {
             bool open_header_gzip;
             bool save_uncompressed_requested;
             char master_password[TEXT_BUFFER_SIZE];
+            char session_pin_pending[FLIPPASS_SESSION_PIN_SIZE];
+            bool session_pin_prompt_skipped;
             FlipPassProgressView* progress_view;
             FlipPassDbBrowserView* db_browser;
             VariableItemList* variable_item_list;
@@ -787,6 +796,9 @@ bool flippass_session_copy_save_transformed_key(
     uint8_t out_kdf_salt[32],
     uint64_t* out_kdf_rounds);
 bool flippass_session_verify_password(App* app, const char* password);
+bool flippass_session_store_pin(App* app, const char* pin);
+bool flippass_session_verify_pin(App* app, const char* pin);
+void flippass_session_load_pin_metadata(App* app, const char* metadata, size_t metadata_size);
 void flippass_derivation_cache_clear(App* app);
 bool flippass_derivation_cache_should_offer(const App* app);
 bool flippass_derivation_cache_try_read(

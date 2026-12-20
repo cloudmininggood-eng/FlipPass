@@ -2956,6 +2956,22 @@ static bool flippass_open_builder_add_custom_field(
     return true;
 }
 
+static bool flippass_open_builder_set_session_pin_metadata(
+    void* context,
+    const char* value,
+    size_t value_len,
+    FuriString* error) {
+    FlipPassOpenBuilderContext* ctx = context;
+    UNUSED(error);
+
+    if(ctx == NULL || ctx->app == NULL) {
+        return false;
+    }
+
+    flippass_session_load_pin_metadata(ctx->app, value, value_len);
+    return true;
+}
+
 static bool flippass_open_builder_finish_session(
     void* context,
     size_t group_count,
@@ -3559,6 +3575,7 @@ bool flippass_open_host_execute(App* app, FuriString* error) {
         .write_streamed_value_chunk = flippass_open_builder_write_streamed_value_chunk,
         .commit_streamed_value = flippass_open_builder_commit_streamed_value,
         .abort_streamed_value = flippass_open_builder_abort_streamed_value,
+        .set_session_pin_metadata = flippass_open_builder_set_session_pin_metadata,
         .finish_session = flippass_open_builder_finish_session,
     };
     builder_api.context = &session->builder;

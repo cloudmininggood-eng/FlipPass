@@ -6,11 +6,13 @@ on:
       - fix/crash-safe-kdbx-save
       - fix/usb-autotype-password-generator
       - perf/hardware-aes-kdf
+      - feature/session-pin-lock
   pull_request:
     branches:
       - main
       - fix/crash-safe-kdbx-save
       - fix/usb-autotype-password-generator
+      - perf/hardware-aes-kdf
   workflow_dispatch:
 
 permissions:

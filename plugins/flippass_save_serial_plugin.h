@@ -6,13 +6,14 @@
 #include "../flippass_crypto.h"
 #include "../kdbx/kdbx_data.h"
 #include "../kdbx/kdbx_vault.h"
+#include "../flippass_session_pin_metadata.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #define FLIPPASS_SAVE_SERIAL_PLUGIN_APP_ID      "flippass_save_serial"
-#define FLIPPASS_SAVE_SERIAL_PLUGIN_API_VERSION 2u
+#define FLIPPASS_SAVE_SERIAL_PLUGIN_API_VERSION 3u
 #define FLIPPASS_SAVE_SERIAL_HOST_API_VERSION   2u
 
 typedef bool (*FlipPassSaveSerialChunkCallback)(
@@ -24,6 +25,7 @@ typedef struct {
     uint32_t api_version;
     KDBXGroup* root_group;
     const char* database_name;
+    const char* session_pin_metadata;
 } FlipPassSaveSerialRequestV1;
 
 typedef struct {

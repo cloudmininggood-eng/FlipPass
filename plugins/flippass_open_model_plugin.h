@@ -14,7 +14,7 @@ extern "C" {
 #define FLIPPASS_OPEN_MODEL_PLUGIN_APP_ID       "flippass_open_model"
 #define FLIPPASS_OPEN_MODEL_PLUGIN_API_VERSION  3u
 #define FLIPPASS_OPEN_MODEL_HOST_API_VERSION    4u
-#define FLIPPASS_OPEN_MODEL_BUILDER_API_VERSION 6u
+#define FLIPPASS_OPEN_MODEL_BUILDER_API_VERSION 7u
 
 typedef bool (*FlipPassOpenChunkCallback)(const uint8_t* data, size_t data_size, void* context);
 
@@ -107,6 +107,8 @@ typedef struct {
         FuriString* error);
     bool (*commit_streamed_value)(void* context, const char* key, FuriString* error);
     void (*abort_streamed_value)(void* context);
+    bool (*set_session_pin_metadata)(
+        void* context, const char* value, size_t value_len, FuriString* error);
     bool (
         *finish_session)(void* context, size_t group_count, size_t entry_count, FuriString* error);
 } FlipPassOpenBuilderApiV1;
